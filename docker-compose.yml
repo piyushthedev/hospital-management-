@@ -1,29 +1,56 @@
 services:
-  hospital-app:
+  hospital-db:
+    image: postgres:16-alpine
+    container_name: hospital_postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=hospital_db
+      - POSTGRES_USER=hospital_user
+      - POSTGRES_PASSWORD=${DB_PASSWORD:-12345}
+    volumes:
+      - hospital_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hospital_user -d hospital_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  hospital-backend:
+    image: eclipse-temurin:21-jre-alpine
+    container_name: hospital_backend
+    restart: unless-stopped
+    depends_on:
+      hospital-db:
+        condition: service_healthy
+    working_dir: /app
+    volumes:
+      - ./backend/target:/app/target:ro
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://hospital-db:5432/hospital_db
+      - SPRING_DATASOURCE_USERNAME=hospital_user
+      - DB_PASSWORD=${DB_PASSWORD:-12345}
+      - JWT_SECRET=${JWT_SECRET:-hospital-production-jwt-secret-key-change-in-prod}
+    command: ["java", "-jar", "/app/target/hospital-management-0.0.1-SNAPSHOT.jar"]
+    ports:
+      - "8080:8080"
+
+  hospital-frontend:
     build:
       context: .
       dockerfile: Dockerfile
-    image: hospital-management-system:latest
-    container_name: hospital_app
+    image: hospital-management-frontend:latest
+    container_name: hospital_frontend
     restart: unless-stopped
+    depends_on:
+      - hospital-backend
     ports:
       - "80:3000"
     environment:
       - NODE_ENV=production
       - PORT=3000
       - HOST=0.0.0.0
-      - JWT_SECRET=${JWT_SECRET:-hospital-production-jwt-secret-key-change-in-prod}
-      - DB_PATH=/app/data/hospital.db
-    volumes:
-      - hospital_data:/app/data
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 5s
+      - BACKEND_URL=http://hospital-backend:8080
 
 volumes:
-  hospital_data:
+  hospital_pg_data:
     driver: local
-

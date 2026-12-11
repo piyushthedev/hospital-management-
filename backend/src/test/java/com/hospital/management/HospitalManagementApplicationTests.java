@@ -1,14 +1,154 @@
 package com.hospital.management;
 
+import com.hospital.management.security.ApiException;
+import com.hospital.management.security.AuthUser;
+import com.hospital.management.security.JwtUtil;
+import com.hospital.management.security.ScryptUtil;
+import com.hospital.management.service.*;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
 @ActiveProfiles("test")
 class HospitalManagementApplicationTests {
 
+    @Autowired private AuthService authService;
+    @Autowired private AdminService adminService;
+    @Autowired private PatientService patientService;
+    @Autowired private DoctorService doctorService;
+    @Autowired private AppointmentService appointmentService;
+    @Autowired private DepartmentService departmentService;
+    @Autowired private StaffService staffService;
+    @Autowired private BillingService billingService;
+    @Autowired private LabService labService;
+    @Autowired private PharmacyService pharmacyService;
+    @Autowired private JwtUtil jwtUtil;
+
+    private static final AuthUser ADMIN = new AuthUser("USR-ADMIN", "admin@hospital.org", "Dr. Arthur Vance", "admin");
+
     @Test
-    void contextLoads() {
+    void contextLoadsAndScryptMatchesNodeJs() {
+        String nodeHash = "d79d98142cc371a27bd6486a734a2d5c:4e6fee001bcf1bc47c27800502aacd7d1c1cd8bf5282cc8ba8f288d822fe1c155c6e4c446c2978a4aee587d8c801cbcee40610242ac268c3fbd418ef5b08b85f";
+        assertTrue(ScryptUtil.verifyPassword("Admin123!", nodeHash), "Must verify Node.js scrypt hash");
+        assertFalse(ScryptUtil.verifyPassword("WrongPass", nodeHash));
+
+        String javaHash = ScryptUtil.hashPassword("SecretPass123");
+        assertTrue(ScryptUtil.verifyPassword("SecretPass123", javaHash));
+    }
+
+    @Test
+    void authLoginOtpBiometricAndRegisterFlow() {
+        Map<String, Object> loginRes = authService.login("admin@hospital.org", "Admin123!");
+        String token = (String) loginRes.get("token");
+        assertNotNull(token);
+        Map<String, Object> claims = jwtUtil.verifyToken(token);
+        assertEquals("admin", claims.get("role"));
+
+        Map<String, Object> otpSent = authService.sendOtp("admin@hospital.org", "login");
+        String code = (String) otpSent.get("code");
+        assertNotNull(code);
+        Map<String, Object> otpVerified = authService.verifyOtp("admin@hospital.org", code, "login");
+        assertNotNull(otpVerified.get("token"));
+
+        Map<String, Object> bioRes = authService.loginWithBiometric("admin@hospital.org", "fp-cred-admin");
+        assertNotNull(bioRes.get("token"));
+
+        String uniqueEmail = "new.patient." + System.nanoTime() + "@hospital.org";
+        Map<String, Object> regRes = authService.register(Map.of(
+                "email", uniqueEmail,
+                "password", "Patient123!",
+                "name", "Clara Oswald",
+                "role", "patient",
+                "phone", "+1-555-9999"
+        ));
+        assertNotNull(regRes.get("token"));
+        List<Map<String, Object>> accounts = billingService.getPatientBillingAccounts(Map.of("search", "Clara Oswald"));
+        assertFalse(accounts.isEmpty(), "Self-registered patient must have billing account");
+    }
+
+    @Test
+    void patientRegistrationBillingAndClinicalLifecycle() {
+        Map<String, Object> created = patientService.create(Map.of(
+                "first_name", "Gwendolyn",
+                "last_name", "Harcourt",
+                "date_of_birth", "1992-04-18",
+                "gender", "Female",
+                "blood_group", "AB+",
+                "phone", "+1-555-0188",
+                "insurance_provider", "Blue Cross Shield",
+                "insurance_policy_number", "BCS-8811"
+        ), ADMIN);
+
+        String patId = (String) created.get("id");
+        assertNotNull(patId);
+
+        List<Map<String, Object>> invoices = billingService.getAllInvoices(Map.of("patient_id", patId));
+        assertEquals(1, invoices.size());
+        assertEquals(52.5, ((Number) invoices.get(0).get("total_amount")).doubleValue());
+
+        List<Map<String, Object>> accounts = billingService.getPatientBillingAccounts(Map.of("patient_id", patId));
+        assertEquals(1, accounts.size());
+        assertEquals("Claim Pending Verification", accounts.get(0).get("claim_status"));
+
+        Map<String, Object> updated = patientService.admit(patId, Map.of("bed_id", "BED-PVT-301", "reason", "Observation"), ADMIN);
+        assertEquals("admitted", updated.get("status"));
+
+        Map<String, Object> discharged = patientService.discharge(patId, Map.of("notes", "Stable"), ADMIN);
+        assertEquals("discharged", discharged.get("status"));
+    }
+
+    @Test
+    void appointmentConflictAndBillingGeneration() {
+        Map<String, Object> apt = appointmentService.create(Map.of(
+                "patient_id", "PAT-1003",
+                "doctor_id", "DOC-KIM",
+                "appointment_date", "25/12/2026",
+                "time_slot", "09:00 AM - 09:30 AM",
+                "reason", "Knee evaluation"
+        ), ADMIN);
+        String aptId = (String) apt.get("id");
+        assertEquals("2026-12-25", apt.get("appointment_date"));
+
+        assertThrows(ApiException.class, () -> appointmentService.create(Map.of(
+                "patient_id", "PAT-1004",
+                "doctor_id", "DOC-KIM",
+                "appointment_date", "2026-12-25",
+                "time_slot", "09:00 AM - 09:30 AM"
+        ), ADMIN));
+
+        appointmentService.updateStatus(aptId, "completed", Map.of(), ADMIN);
+        List<Map<String, Object>> allInv = billingService.getAllInvoices(Map.of("patient_id", "PAT-1003"));
+        assertTrue(allInv.stream().anyMatch(i -> aptId.equals(i.get("appointment_id"))));
+    }
+
+    @Test
+    void labPharmacyStaffDepartmentAdminFlow() {
+        assertFalse(departmentService.getAll().isEmpty());
+        assertFalse(doctorService.getAll(Map.of()).isEmpty());
+        assertFalse(staffService.getRoster().isEmpty());
+
+        Map<String, Object> order = labService.createOrder(Map.of("patient_id", "PAT-1001", "test_id", "LAB-CBC"), ADMIN);
+        String orderId = (String) order.get("id");
+        Map<String, Object> done = labService.updateOrderStatus(orderId, "completed", Map.of("result_value", "WBC 6.4 K/uL"), ADMIN);
+        assertEquals("completed", done.get("status"));
+
+        Map<String, Object> rx = pharmacyService.createPrescription(Map.of(
+                "patient_id", "PAT-1001",
+                "diagnosis", "Cholesterol",
+                "items", List.of(Map.of("medicine_id", "MED-ATOR", "quantity", 5))
+        ), ADMIN);
+        Map<String, Object> dispensed = pharmacyService.dispensePrescription((String) rx.get("id"), ADMIN);
+        assertEquals("dispensed", dispensed.get("status"));
+
+        Map<String, Object> overview = adminService.getOverview();
+        assertNotNull(overview.get("metrics"));
+        assertFalse(adminService.getSettings().isEmpty());
     }
 }

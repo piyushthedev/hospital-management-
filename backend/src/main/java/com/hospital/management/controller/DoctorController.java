@@ -1,53 +1,63 @@
 package com.hospital.management.controller;
 
-import com.hospital.management.entity.Doctor;
-import com.hospital.management.repository.DoctorRepository;
+import com.hospital.management.security.AuthUser;
+import com.hospital.management.security.RequireRole;
+import com.hospital.management.service.DoctorService;
+import com.hospital.management.service.HelperUtil;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/doctors")
-@CrossOrigin(origins = "*")
 public class DoctorController {
 
-    private final DoctorRepository repository;
+    private final DoctorService doctorService;
 
-    public DoctorController(DoctorRepository repository) {
-        this.repository = repository;
+    public DoctorController(DoctorService doctorService) {
+        this.doctorService = doctorService;
     }
 
     @GetMapping
-    public List<Doctor> getAllDoctors() {
-        return repository.findAll();
+    public Map<String, Object> getAll(@RequestParam Map<String, String> params) {
+        List<Map<String, Object>> list = doctorService.getAll(params);
+        return Map.of("success", true, "count", list.size(), "data", list);
     }
 
     @GetMapping("/{id}")
-    public Doctor getDoctor(@PathVariable Long id) {
-        return repository.findById(id).orElseThrow();
+    public Map<String, Object> getById(@PathVariable String id) {
+        return Map.of("success", true, "data", doctorService.getById(id));
+    }
+
+    @GetMapping("/{id}/schedule")
+    public Map<String, Object> getSchedule(@PathVariable String id, @RequestParam(required = false) String date) {
+        return Map.of("success", true, "data", doctorService.getSchedule(id, date));
     }
 
     @PostMapping
-    public Doctor addDoctor(@RequestBody Doctor doctor) {
-        return repository.save(doctor);
+    @RequireRole({"admin"})
+    public ResponseEntity<Map<String, Object>> create(HttpServletRequest req, @RequestBody Map<String, Object> body) {
+        return ResponseEntity.status(201).body(Map.of("success", true, "message", "Doctor profile created successfully", "data", doctorService.create(body, AuthUser.fromRequest(req))));
     }
 
     @PutMapping("/{id}")
-    public Doctor updateDoctor(@PathVariable Long id,
-                               @RequestBody Doctor updatedDoctor) {
-        Doctor doctor = repository.findById(id).orElseThrow();
+    @RequireRole({"admin", "doctor"})
+    public Map<String, Object> update(HttpServletRequest req, @PathVariable String id, @RequestBody Map<String, Object> body) {
+        return Map.of("success", true, "message", "Doctor profile updated", "data", doctorService.update(id, body, AuthUser.fromRequest(req)));
+    }
 
-        doctor.setName(updatedDoctor.getName());
-        doctor.setSpecialization(updatedDoctor.getSpecialization());
-        doctor.setPhone(updatedDoctor.getPhone());
-        doctor.setEmail(updatedDoctor.getEmail());
-        doctor.setConsultationFee(updatedDoctor.getConsultationFee());
-
-        return repository.save(doctor);
+    @PutMapping("/{id}/availability")
+    @RequireRole({"admin", "doctor"})
+    public Map<String, Object> updateAvailability(HttpServletRequest req, @PathVariable String id, @RequestBody Map<String, Object> body) {
+        return Map.of("success", true, "message", "Availability status updated", "data", doctorService.updateAvailability(id, HelperUtil.str(body, "status", ""), AuthUser.fromRequest(req)));
     }
 
     @DeleteMapping("/{id}")
-    public void deleteDoctor(@PathVariable Long id) {
-        repository.deleteById(id);
+    @RequireRole({"admin"})
+    public Map<String, Object> delete(HttpServletRequest req, @PathVariable String id) {
+        return doctorService.delete(id, AuthUser.fromRequest(req));
     }
 }

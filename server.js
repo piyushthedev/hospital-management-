@@ -1,84 +1,140 @@
 /**
- * Modular Hospital Management System - Server Entrypoint
+ * Modular Hospital Management System - Pure Frontend & API Proxy Server
+ * Zero local database dependencies. All data & business logic live in backend/ (PostgreSQL + Spring Boot).
  */
 const http = require('node:http');
+const https = require('node:https');
+const fs = require('node:fs');
 const path = require('node:path');
-const config = require('./src/core/config');
-const logger = require('./src/core/logger');
-const Router = require('./src/core/router');
-const { getDatabase } = require('./src/core/database');
+const { URL } = require('node:url');
 
-// Import Modules
-const authRoutes = require('./src/modules/auth/auth.routes');
-const adminRoutes = require('./src/modules/admin/admin.routes');
-const departmentRoutes = require('./src/modules/departments/department.routes');
-const doctorRoutes = require('./src/modules/doctors/doctor.routes');
-const patientRoutes = require('./src/modules/patients/patient.routes');
-const appointmentRoutes = require('./src/modules/appointments/appointment.routes');
-const staffRoutes = require('./src/modules/staff/staff.routes');
-const billingRoutes = require('./src/modules/billing/billing.routes');
-const labRoutes = require('./src/modules/lab/lab.routes');
-const pharmacyRoutes = require('./src/modules/pharmacy/pharmacy.routes');
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2'
+};
+
+function createHandler(customOptions = {}) {
+  const staticDir = customOptions.staticDir || path.join(__dirname, 'public');
+  const backendUrl = customOptions.backendUrl || process.env.BACKEND_URL || 'http://127.0.0.1:8080';
+  const targetBase = new URL(backendUrl);
+
+  return (req, res) => {
+    const reqUrl = req.url || '/';
+    const parsedUrl = new URL(reqUrl, 'http://localhost');
+    const pathname = parsedUrl.pathname;
+
+    // Frontend-only health probe
+    if (req.method === 'GET' && pathname === '/frontend-health') {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({
+        status: 'UP',
+        mode: 'frontend-only',
+        backendUrl,
+        timestamp: new Date().toISOString()
+      }));
+      return;
+    }
+
+    // Proxy all /api/* requests to the Spring Boot backend
+    if (pathname.startsWith('/api/')) {
+      proxyToBackend(req, res, targetBase, reqUrl);
+      return;
+    }
+
+    // Serve static frontend files from public/
+    serveStaticFile(staticDir, pathname, res);
+  };
+}
 
 function createServer(customOptions = {}) {
-  // Ensure DB initialized
-  getDatabase(customOptions.dbPath);
-
-  const staticDir = path.join(__dirname, 'public');
-  const app = new Router({ staticDir });
-
-  // Request logger middleware
-  app.use((req, res, next) => {
-    logger.debug(`${req.method} ${req.url}`);
-    next();
-  });
-
-  // Health check endpoint
-  app.get('/api/health', (req, res) => {
-    res.json({
-      status: 'UP',
-      system: 'Modular Hospital Management System',
-      version: '1.0.0',
-      timestamp: new Date().toISOString()
-    });
-  });
-
-  // Mount Domain Modules
-  app.use('/api/auth', authRoutes);
-  app.use('/api/admin', adminRoutes);
-  app.use('/api/departments', departmentRoutes);
-  app.use('/api/doctors', doctorRoutes);
-  app.use('/api/patients', patientRoutes);
-  app.use('/api/appointments', appointmentRoutes);
-  app.use('/api/staff', staffRoutes);
-  app.use('/api/billing', billingRoutes);
-  app.use('/api/lab', labRoutes);
-  app.use('/api/pharmacy', pharmacyRoutes);
-
-  const server = http.createServer((req, res) => {
-    app.handle(req, res).catch(err => {
-      logger.error('Unhandled server error:', err);
-      if (!res.writableEnded) {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Internal Server Error' }));
-      }
-    });
-  });
-
-  return { server, app };
+  const server = http.createServer(createHandler(customOptions));
+  return { server };
 }
 
-// Start standalone server when executed directly
+function proxyToBackend(clientReq, clientRes, targetBase, reqUrl) {
+  const isHttps = targetBase.protocol === 'https:';
+  const transport = isHttps ? https : http;
+  const targetPort = targetBase.port || (isHttps ? 443 : 80);
+
+  const headers = { ...clientReq.headers, host: targetBase.host };
+  const proxyReq = transport.request({
+    hostname: targetBase.hostname,
+    port: targetPort,
+    path: reqUrl,
+    method: clientReq.method,
+    headers
+  }, (proxyRes) => {
+    clientRes.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+    proxyRes.pipe(clientRes, { end: true });
+  });
+
+  proxyReq.on('error', (err) => {
+    if (!clientRes.writableEnded) {
+      clientRes.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
+      clientRes.end(JSON.stringify({
+        success: false,
+        error: 'Backend service unavailable',
+        details: err.message
+      }));
+    }
+  });
+
+  clientReq.pipe(proxyReq, { end: true });
+}
+
+function serveStaticFile(staticDir, pathname, res) {
+  const safePath = path.normalize(decodeURIComponent(pathname)).replace(/^(\.\.[/\\])+/, '');
+  let filePath = path.join(staticDir, safePath === '/' ? 'index.html' : safePath);
+
+  if (!filePath.startsWith(path.resolve(staticDir))) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Forbidden');
+    return;
+  }
+
+  fs.stat(filePath, (err, stats) => {
+    if (err || !stats.isFile()) {
+      // SPA fallback to index.html for frontend routes
+      filePath = path.join(staticDir, 'index.html');
+    }
+
+    fs.readFile(filePath, (readErr, content) => {
+      if (readErr) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Not Found');
+        return;
+      }
+
+      const ext = path.extname(filePath).toLowerCase();
+      const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+      res.writeHead(200, {
+        'Content-Type': contentType,
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'SAMEORIGIN'
+      });
+      res.end(content);
+    });
+  });
+}
+
 if (require.main === module) {
   const { server } = createServer();
-  const PORT = config.port;
-  const HOST = config.host;
+  const PORT = parseInt(process.env.PORT, 10) || 3000;
+  const HOST = process.env.HOST || '0.0.0.0';
 
   server.listen(PORT, HOST, () => {
-    logger.info(`🏥 Modular Hospital Management System is running at: http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
-    logger.info(`📚 System ready: Admin, Patients, Doctors, Appointments, Departments, Staff, Billing, and Auth modules active.`);
+    console.log(`[HMS-FRONTEND] Serving public/ on http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT} (zero local DB; proxying /api to ${process.env.BACKEND_URL || 'http://127.0.0.1:8080'})`);
   });
 }
 
-module.exports = { createServer };
-
+module.exports = { createServer, createHandler };
