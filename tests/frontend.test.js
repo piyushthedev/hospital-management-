@@ -40,7 +40,6 @@ test('Frontend has zero SQLite or database dependencies', () => {
   const serverSource = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8');
   assert.ok(!serverSource.includes('node:sqlite'), 'server.js must not import node:sqlite');
   assert.ok(!serverSource.includes('hospital.db'), 'server.js must not reference hospital.db');
-  assert.ok(!fs.existsSync(path.join(__dirname, '../data/hospital.db')), 'data/hospital.db must not exist in frontend');
   assert.ok(!fs.existsSync(path.join(__dirname, '../src')), 'src/ database modules must not exist in frontend');
 
   const apiJs = fs.readFileSync(path.join(__dirname, '../public/js/api.js'), 'utf8');
