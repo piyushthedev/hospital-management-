@@ -3,6 +3,7 @@ package com.hospital.management.service;
 import com.hospital.management.security.ApiException;
 import com.hospital.management.security.JwtUtil;
 import com.hospital.management.security.ScryptUtil;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -21,6 +22,12 @@ public class AuthService {
     private final AuditService audit;
     private final BillingService billingService;
     private final OtpNotificationService otpNotificationService;
+
+    @Value("${app.otp.expose-code:false}")
+    private boolean exposeOtpCode;
+
+    @Value("${app.otp.require-live-delivery:true}")
+    private boolean requireLiveOtpDelivery;
 
     public AuthService(JdbcTemplate jdbc, JwtUtil jwtUtil, AuditService audit, BillingService billingService,
                        OtpNotificationService otpNotificationService) {
@@ -222,16 +229,20 @@ public class AuthService {
 
         String emailMask = maskEmail(dispatchEmail);
         String phoneMask = maskPhone(targetPhone);
-        boolean simulated = Boolean.TRUE.equals(dispatchResult.get("simulated"));
+        boolean liveSent = Boolean.TRUE.equals(dispatchResult.get("liveSent"));
+
+        if (requireLiveOtpDelivery && !liveSent) {
+            throw new ApiException(503,
+                    "OTP could not be delivered to your phone or email because SMTP / SMS credentials are not configured on the server yet.");
+        }
 
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("success", true);
         res.put("message", "Verification code sent to " + targetDesc);
-        if (simulated) {
+        if (exposeOtpCode) {
             res.put("code", code);
         }
-        res.put("simulated", simulated);
-        res.put("liveSent", dispatchResult.get("liveSent"));
+        res.put("liveSent", liveSent);
         res.put("channels", dispatchResult.get("channels"));
         res.put("expires_in_seconds", 300);
         res.put("email", dispatchEmail);

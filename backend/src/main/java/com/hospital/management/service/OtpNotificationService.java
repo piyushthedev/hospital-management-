@@ -17,8 +17,7 @@ import java.util.Map;
 import java.util.Properties;
 
 /**
- * Dispatches OTP verification codes to Email (via SMTP if configured) and SMS (via Twilio/Webhook if configured),
- * falling back to simulated delivery metadata when external gateway credentials are not set.
+ * Dispatches OTP verification codes directly to Email (SMTP) and SMS (Twilio or Fast2SMS).
  */
 @Service
 public class OtpNotificationService {
@@ -47,6 +46,12 @@ public class OtpNotificationService {
     @Value("${TWILIO_FROM_NUMBER:}")
     private String twilioFrom;
 
+    @Value("${FAST2SMS_API_KEY:}")
+    private String fast2SmsApiKey;
+
+    @Value("${OTP_DEFAULT_COUNTRY_CODE:+91}")
+    private String defaultCountryCode;
+
     public Map<String, Object> dispatchOtp(String email, String phone, String code, String recipientName) {
         Map<String, Object> channels = new LinkedHashMap<>();
         boolean anyLiveSent = false;
@@ -70,7 +75,6 @@ public class OtpNotificationService {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("channels", channels);
         result.put("liveSent", anyLiveSent);
-        result.put("simulated", !anyLiveSent);
         return result;
     }
 
@@ -78,8 +82,8 @@ public class OtpNotificationService {
         Map<String, Object> info = new LinkedHashMap<>();
         info.put("target", toEmail);
         if (HelperUtil.isBlank(smtpHost) || HelperUtil.isBlank(smtpUser) || HelperUtil.isBlank(smtpPass)) {
-            info.put("status", "simulated");
-            info.put("detail", "SMTP not configured (set SMTP_HOST, SMTP_USER, SMTP_PASS for real email delivery)");
+            info.put("status", "not_configured");
+            info.put("detail", "SMTP email not configured (set SMTP_HOST, SMTP_USER, SMTP_PASS on server)");
             return info;
         }
 
@@ -109,10 +113,10 @@ public class OtpNotificationService {
 
             sender.send(msg);
             info.put("status", "sent");
-            info.put("detail", "Dispatched via SMTP to " + toEmail);
+            info.put("detail", "OTP email sent to " + toEmail);
         } catch (Exception ex) {
-            info.put("status", "simulated");
-            info.put("detail", "SMTP fallback (" + ex.getMessage() + ")");
+            info.put("status", "failed");
+            info.put("detail", "SMTP error: " + ex.getMessage());
         }
         return info;
     }
@@ -120,40 +124,85 @@ public class OtpNotificationService {
     private Map<String, Object> sendSmsOtp(String toPhone, String code, String recipientName) {
         Map<String, Object> info = new LinkedHashMap<>();
         info.put("target", toPhone);
-        if (HelperUtil.isBlank(twilioSid) || HelperUtil.isBlank(twilioToken) || HelperUtil.isBlank(twilioFrom)) {
-            info.put("status", "simulated");
-            info.put("detail", "SMS gateway not configured (set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER for real SMS)");
+
+        if (!HelperUtil.isBlank(twilioSid) && !HelperUtil.isBlank(twilioToken) && !HelperUtil.isBlank(twilioFrom)) {
+            try {
+                String normalizedTo = formatE164(toPhone);
+                String bodyText = "Metropolitan General Hospital OTP: " + code + " (valid for 5 minutes).";
+                String form = "To=" + URLEncoder.encode(normalizedTo, StandardCharsets.UTF_8)
+                        + "&From=" + URLEncoder.encode(twilioFrom, StandardCharsets.UTF_8)
+                        + "&Body=" + URLEncoder.encode(bodyText, StandardCharsets.UTF_8);
+
+                String basicAuth = Base64.getEncoder().encodeToString((twilioSid + ":" + twilioToken).getBytes(StandardCharsets.UTF_8));
+                HttpClient client = HttpClient.newHttpClient();
+                HttpRequest req = HttpRequest.newBuilder()
+                        .uri(URI.create("https://api.twilio.com/2010-04-01/Accounts/" + twilioSid + "/Messages.json"))
+                        .header("Authorization", "Basic " + basicAuth)
+                        .header("Content-Type", "application/x-www-form-urlencoded")
+                        .POST(HttpRequest.BodyPublishers.ofString(form))
+                        .build();
+
+                HttpResponse<String> resp = client.send(req, HttpResponse.BodyHandlers.ofString());
+                if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
+                    info.put("status", "sent");
+                    info.put("detail", "OTP SMS sent via Twilio to " + normalizedTo);
+                } else {
+                    info.put("status", "failed");
+                    info.put("detail", "Twilio SMS HTTP " + resp.statusCode());
+                }
+            } catch (Exception ex) {
+                info.put("status", "failed");
+                info.put("detail", "Twilio SMS error: " + ex.getMessage());
+            }
             return info;
         }
 
-        try {
-            String normalizedTo = toPhone.startsWith("+") ? toPhone.replaceAll("[^+0-9]", "") : ("+" + toPhone.replaceAll("[^0-9]", ""));
-            String bodyText = "Metropolitan General Hospital OTP: " + code + " (valid for 5 minutes).";
-            String form = "To=" + URLEncoder.encode(normalizedTo, StandardCharsets.UTF_8)
-                    + "&From=" + URLEncoder.encode(twilioFrom, StandardCharsets.UTF_8)
-                    + "&Body=" + URLEncoder.encode(bodyText, StandardCharsets.UTF_8);
+        if (!HelperUtil.isBlank(fast2SmsApiKey)) {
+            try {
+                String digits = toPhone.replaceAll("\\D", "");
+                String local10 = digits.length() > 10 ? digits.substring(digits.length() - 10) : digits;
+                String msg = "Metropolitan Hospital OTP: " + code + ". Valid for 5 minutes.";
+                String form = "route=q&message=" + URLEncoder.encode(msg, StandardCharsets.UTF_8)
+                        + "&language=english&flash=0&numbers=" + URLEncoder.encode(local10, StandardCharsets.UTF_8);
 
-            String basicAuth = Base64.getEncoder().encodeToString((twilioSid + ":" + twilioToken).getBytes(StandardCharsets.UTF_8));
-            HttpClient client = HttpClient.newHttpClient();
-            HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create("https://api.twilio.com/2010-04-01/Accounts/" + twilioSid + "/Messages.json"))
-                    .header("Authorization", "Basic " + basicAuth)
-                    .header("Content-Type", "application/x-www-form-urlencoded")
-                    .POST(HttpRequest.BodyPublishers.ofString(form))
-                    .build();
+                HttpClient client = HttpClient.newHttpClient();
+                HttpRequest req = HttpRequest.newBuilder()
+                        .uri(URI.create("https://www.fast2sms.com/dev/bulkV2"))
+                        .header("authorization", fast2SmsApiKey)
+                        .header("Content-Type", "application/x-www-form-urlencoded")
+                        .POST(HttpRequest.BodyPublishers.ofString(form))
+                        .build();
 
-            HttpResponse<String> resp = client.send(req, HttpResponse.BodyHandlers.ofString());
-            if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
-                info.put("status", "sent");
-                info.put("detail", "SMS sent to " + normalizedTo);
-            } else {
-                info.put("status", "simulated");
-                info.put("detail", "SMS fallback (HTTP " + resp.statusCode() + ")");
+                HttpResponse<String> resp = client.send(req, HttpResponse.BodyHandlers.ofString());
+                if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
+                    info.put("status", "sent");
+                    info.put("detail", "OTP SMS sent via Fast2SMS to " + local10);
+                } else {
+                    info.put("status", "failed");
+                    info.put("detail", "Fast2SMS HTTP " + resp.statusCode());
+                }
+            } catch (Exception ex) {
+                info.put("status", "failed");
+                info.put("detail", "Fast2SMS error: " + ex.getMessage());
             }
-        } catch (Exception ex) {
-            info.put("status", "simulated");
-            info.put("detail", "SMS fallback (" + ex.getMessage() + ")");
+            return info;
         }
+
+        info.put("status", "not_configured");
+        info.put("detail", "SMS gateway not configured (set TWILIO_* or FAST2SMS_API_KEY on server)");
         return info;
+    }
+
+    private String formatE164(String phone) {
+        String trimmed = phone.trim();
+        if (trimmed.startsWith("+")) {
+            return "+" + trimmed.replaceAll("\\D", "");
+        }
+        String digits = trimmed.replaceAll("\\D", "");
+        if (digits.length() == 10 && !HelperUtil.isBlank(defaultCountryCode)) {
+            String cc = defaultCountryCode.startsWith("+") ? defaultCountryCode : ("+" + defaultCountryCode);
+            return cc + digits;
+        }
+        return "+" + digits;
     }
 }

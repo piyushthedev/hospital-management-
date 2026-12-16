@@ -10,11 +10,9 @@ const LoginView = {
     email: 'admin@hospital.org',
     phone: '',
     step: 'request', // 'request' | 'verify'
-    sentCode: '',
     emailMask: '',
     phoneMask: '',
-    channels: null,
-    simulated: true
+    channels: null
   },
   biometricState: {
     email: 'admin@hospital.org',
@@ -205,22 +203,25 @@ const LoginView = {
 
   renderOtpChannels() {
     const channels = this.otpState.channels || {};
+    const statusBadge = (status, sentLabel) => {
+      if (status === 'sent') return `<span class="badge badge-success" style="font-size:0.65rem;">${sentLabel}</span>`;
+      if (status === 'not_configured') return `<span class="badge badge-warning" style="font-size:0.65rem;">Not Configured</span>`;
+      return `<span class="badge badge-danger" style="font-size:0.65rem;">Failed</span>`;
+    };
     const items = [];
     if (channels.email) {
-      const live = channels.email.status === 'sent';
       items.push(`
         <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; font-size:0.75rem; margin-top:0.35rem;">
           <span>📧 Email: <strong>${this.escapeHtml(channels.email.target)}</strong></span>
-          <span class="badge ${live ? 'badge-success' : 'badge-info'}" style="font-size:0.65rem;">${live ? 'Live Email Sent' : 'Simulated'}</span>
+          ${statusBadge(channels.email.status, 'Email Sent')}
         </div>
       `);
     }
     if (channels.sms) {
-      const live = channels.sms.status === 'sent';
       items.push(`
         <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; font-size:0.75rem; margin-top:0.35rem;">
           <span>📱 SMS: <strong>${this.escapeHtml(channels.sms.target)}</strong></span>
-          <span class="badge ${live ? 'badge-success' : 'badge-info'}" style="font-size:0.65rem;">${live ? 'Live SMS Sent' : 'Simulated'}</span>
+          ${statusBadge(channels.sms.status, 'SMS Sent')}
         </div>
       `);
     }
@@ -277,28 +278,21 @@ const LoginView = {
         </p>
       </div>
 
-      <!-- Notification Dispatch Status Pill -->
+      <!-- Live Email & SMS Dispatch Status -->
       <div class="otp-dispatch-pill">
         <div style="display: flex; justify-content: space-between; align-items: center; font-weight: 700; margin-bottom: 0.25rem;">
-          <span>📨 ${this.otpState.simulated ? 'OTP Delivery Channels (Sandbox)' : 'Live Email & SMS Dispatch'}</span>
-          <span class="badge badge-success" style="font-size: 0.65rem;">Dispatched</span>
+          <span>📨 OTP Dispatch Status</span>
+          <span class="badge badge-success" style="font-size: 0.65rem;">Sent</span>
         </div>
         ${this.renderOtpChannels()}
-        ${this.otpState.sentCode ? `
-          <div style="margin-top: 0.5rem;">
-            Security Verification Code: <strong style="font-size: 1.1rem; letter-spacing: 0.15em; color: var(--primary);">${this.escapeHtml(this.otpState.sentCode)}</strong>
-          </div>
-          <div style="font-size: 0.725rem; color: #60a5fa; margin-top: 0.2rem;">Expires in 5 minutes. Auto-populated when running without live SMTP/Twilio keys.</div>
-        ` : `
-          <div style="font-size: 0.75rem; color: #0369a1; margin-top: 0.45rem;">Check your inbox and/or mobile SMS for your 6-digit code. Expires in 5 minutes.</div>
-        `}
+        <div style="font-size: 0.75rem; color: #0369a1; margin-top: 0.45rem;">Check your email inbox and mobile SMS for your 6-digit verification code. Valid for 5 minutes.</div>
       </div>
 
       <form onsubmit="LoginView.handleVerifyOtp(event)">
         <div class="form-group">
           <label class="form-label" style="text-align: center;">Enter 6-Digit Security Code</label>
           <div class="otp-inputs-grid">
-            <input type="text" maxlength="6" id="otp-full-code" class="form-input" value="${this.escapeHtml(this.otpState.sentCode)}" style="text-align: center; font-size: 1.6rem; font-weight: 800; letter-spacing: 0.35em;" placeholder="123456" required>
+            <input type="text" maxlength="6" id="otp-full-code" class="form-input" value="" style="text-align: center; font-size: 1.6rem; font-weight: 800; letter-spacing: 0.35em;" placeholder="Enter 6-digit OTP" required>
           </div>
         </div>
 
@@ -351,15 +345,10 @@ const LoginView = {
       this.otpState.emailMask = res.emailMask || '';
       this.otpState.phoneMask = res.phoneMask || '';
       this.otpState.channels = res.channels || null;
-      this.otpState.simulated = res.simulated !== false;
-      this.otpState.sentCode = res.code || '';
       this.otpState.step = 'verify';
 
       const targetSummary = [res.email, res.phone].filter(Boolean).join(' & ') || primary;
-      showToast(
-        res.code ? `OTP sent to ${targetSummary}! Code: ${res.code}` : `OTP sent to ${targetSummary}!`,
-        'success'
-      );
+      showToast(`OTP sent to ${targetSummary}! Check your phone SMS and/or email inbox.`, 'success');
       this.switchTab('otp');
     } catch (err) {
       if (errorEl) {
