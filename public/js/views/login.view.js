@@ -5,9 +5,9 @@
 const LoginView = {
   currentTab: 'password', // 'password' | 'otp' | 'biometric' | 'register'
   otpState: {
-    identifier: 'admin@hospital.org',
+    identifier: '',
     secondary: '',
-    email: 'admin@hospital.org',
+    email: '',
     phone: '',
     step: 'request', // 'request' | 'verify'
     emailMask: '',
@@ -15,7 +15,7 @@ const LoginView = {
     channels: null
   },
   biometricState: {
-    email: 'admin@hospital.org',
+    email: '',
     status: 'idle', // 'idle' | 'scanning' | 'success' | 'error'
     message: 'Touch the fingerprint sensor or click below to authenticate with Touch ID'
   },
@@ -87,46 +87,26 @@ const LoginView = {
   // --- TAB 1: Password Login ---
   renderPasswordTab() {
     return `
-      <!-- One-Click Demo Personas -->
-      <div style="background: #f8fafc; border-radius: 16px; padding: 0.85rem 1rem; margin-bottom: 1.25rem; border: 1px solid #e2e8f0;">
-        <div style="font-size: 0.725rem; font-weight: 800; color: #475569; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.5rem; display: flex; align-items: center; justify-content: space-between;">
-          <span>⚡ One-Click Demo Accounts</span>
-          <span style="font-size: 0.65rem; background: #e0f2fe; color: #0369a1; padding: 2px 8px; border-radius: 9999px; font-weight: 700;">Instant Fill</span>
-        </div>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem;">
-          <button type="button" class="btn btn-secondary btn-sm" onclick="LoginView.quickFill('admin@hospital.org', 'Admin123!')" style="justify-content: flex-start; padding: 0.45rem 0.65rem; font-size: 0.775rem;">
-            👑 <span>Admin</span>
-          </button>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="LoginView.quickFill('doctor.chen@hospital.org', 'Doctor123!')" style="justify-content: flex-start; padding: 0.45rem 0.65rem; font-size: 0.775rem;">
-            🩺 <span>Doctor</span>
-          </button>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="LoginView.quickFill('staff.nurse@hospital.org', 'Staff123!')" style="justify-content: flex-start; padding: 0.45rem 0.65rem; font-size: 0.775rem;">
-            📋 <span>Nurse</span>
-          </button>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="LoginView.quickFill('accountant@hospital.org', 'Finance123!')" style="justify-content: flex-start; padding: 0.45rem 0.65rem; font-size: 0.775rem;">
-            💳 <span>Finance</span>
-          </button>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="LoginView.quickFill('patient.doe@hospital.org', 'Patient123!')" style="justify-content: flex-start; grid-column: span 2; padding: 0.45rem 0.65rem; background: #f0fdf4; border-color: #bbf7d0; color: #166534; font-size: 0.775rem;">
-            👤 <span>Patient (Eleanor Vance)</span>
-          </button>
-        </div>
+      <div style="text-align: center; margin-bottom: 1.25rem;">
+        <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--slate-900);">Sign In to Your Account</h3>
+        <p style="font-size: 0.825rem; color: #64748b; margin-top: 0.2rem;">Enter your registered email address and password</p>
       </div>
 
       <form id="login-form" onsubmit="LoginView.handleSubmit(event)">
         <div class="form-group">
-          <label class="form-label" for="login-email">Hospital Email</label>
-          <input type="email" id="login-email" class="form-input" placeholder="name@hospital.org" required value="admin@hospital.org">
+          <label class="form-label" for="login-email">Email Address</label>
+          <input type="email" id="login-email" class="form-input" placeholder="you@hospital.org" autocomplete="email" required value="">
         </div>
 
         <div class="form-group">
           <label class="form-label" for="login-password">Password</label>
-          <input type="password" id="login-password" class="form-input" placeholder="••••••••" required value="Admin123!">
+          <input type="password" id="login-password" class="form-input" placeholder="Enter your password" autocomplete="current-password" required value="">
         </div>
 
         <div id="login-error" style="color: var(--rose); font-size: 0.8rem; font-weight: 600; margin-bottom: 1rem; display: none;"></div>
 
         <button type="submit" id="login-submit-btn" class="btn btn-primary" style="width: 100%; padding: 0.85rem; font-size: 0.95rem; margin-top: 0.5rem; border-radius: 12px;">
-          Sign In with Password
+          Sign In
         </button>
 
         <div style="text-align: center; margin-top: 1.25rem; font-size: 0.825rem; color: #64748b;">
@@ -135,16 +115,6 @@ const LoginView = {
         </div>
       </form>
     `;
-  },
-
-  quickFill(email, password) {
-    const emailEl = document.getElementById('login-email');
-    const passEl = document.getElementById('login-password');
-    if (emailEl) emailEl.value = email;
-    if (passEl) passEl.value = password;
-    this.otpState.email = email;
-    this.biometricState.email = email;
-    this.handleSubmit(new Event('submit'));
   },
 
   async handleSubmit(event) {
@@ -241,19 +211,12 @@ const LoginView = {
         <form onsubmit="LoginView.handleRequestOtp(event)">
           <div class="form-group">
             <label class="form-label">Mobile Number or Email ID</label>
-            <input type="text" id="otp-identifier" class="form-input" value="${this.escapeHtml(this.otpState.identifier)}" placeholder="+1 (555) 100-0001 or doctor.chen@hospital.org" required>
+            <input type="text" id="otp-identifier" class="form-input" value="${this.escapeHtml(this.otpState.identifier)}" placeholder="Enter mobile number or email ID" required>
           </div>
 
           <div class="form-group">
             <label class="form-label">Also Send OTP To (Optional Email or Mobile Number)</label>
             <input type="text" id="otp-secondary" class="form-input" value="${this.escapeHtml(this.otpState.secondary)}" placeholder="Optional: add email or mobile to receive OTP on both">
-          </div>
-
-          <div style="display: flex; gap: 0.4rem; margin-bottom: 1rem; flex-wrap: wrap;">
-            <button type="button" class="btn btn-secondary btn-sm" onclick="LoginView.setOtpIdentifier('admin@hospital.org')">👑 Admin Email</button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="LoginView.setOtpIdentifier('+1 (555) 100-0001')">📱 Admin Mobile</button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="LoginView.setOtpIdentifier('doctor.chen@hospital.org')">🩺 Doctor</button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="LoginView.setOtpIdentifier('patient.doe@hospital.org')">👤 Patient</button>
           </div>
 
           <div id="otp-req-error" style="color: var(--rose); font-size: 0.8rem; font-weight: 600; margin-bottom: 1rem; display: none;"></div>
@@ -418,16 +381,10 @@ const LoginView = {
           Fast, cryptographic biometric authentication using your fingerprint scanner or Apple Touch ID sensor
         </p>
 
-        <!-- Account Selector -->
+        <!-- Registered Email Input -->
         <div style="width: 100%; margin-top: 1rem; text-align: left;">
-          <label class="form-label">Select Account to Authenticate</label>
-          <select id="bio-email-select" class="form-select" onchange="LoginView.biometricState.email = this.value">
-            <option value="admin@hospital.org" ${s.email === 'admin@hospital.org' ? 'selected' : ''}>👑 Dr. Arthur Vance (Hospital Director)</option>
-            <option value="doctor.chen@hospital.org" ${s.email === 'doctor.chen@hospital.org' ? 'selected' : ''}>🩺 Dr. Emily Chen, MD (Cardiology)</option>
-            <option value="staff.nurse@hospital.org" ${s.email === 'staff.nurse@hospital.org' ? 'selected' : ''}>📋 Nurse Clara Barton (Clinical Nurse)</option>
-            <option value="accountant@hospital.org" ${s.email === 'accountant@hospital.org' ? 'selected' : ''}>💳 Patricia Mills (Accountant)</option>
-            <option value="patient.doe@hospital.org" ${s.email === 'patient.doe@hospital.org' ? 'selected' : ''}>👤 Eleanor Vance (Patient)</option>
-          </select>
+          <label class="form-label" for="bio-email-input">Registered Email Address</label>
+          <input type="email" id="bio-email-input" class="form-input" placeholder="you@hospital.org" value="${this.escapeHtml(s.email)}" oninput="LoginView.biometricState.email = this.value" required>
         </div>
 
         <!-- Interactive Animated Fingerprint Sensor Widget -->
@@ -464,7 +421,17 @@ const LoginView = {
   async scanFingerprint() {
     const ring = document.getElementById('bio-sensor-ring');
     const msg = document.getElementById('bio-status-msg');
-    const email = document.getElementById('bio-email-select')?.value || this.biometricState.email;
+    const email = (document.getElementById('bio-email-input')?.value || this.biometricState.email || '').trim();
+    if (!email) {
+      this.biometricState.status = 'error';
+      this.biometricState.message = 'Please enter your registered email address first';
+      if (ring) ring.className = 'bio-sensor-ring error';
+      if (msg) {
+        msg.textContent = this.biometricState.message;
+        msg.style.color = '#ef4444';
+      }
+      return;
+    }
 
     this.biometricState.status = 'scanning';
     this.biometricState.message = 'Scanning biometric template... Touch fingerprint sensor';
@@ -547,7 +514,7 @@ const LoginView = {
 
           <div class="form-group">
             <label class="form-label">Phone Number (for OTP)</label>
-            <input type="tel" id="reg-phone" class="form-input" placeholder="+1 (555) 000-0000" value="+1 (555) 444-5555" required>
+            <input type="tel" id="reg-phone" class="form-input" placeholder="+91 98765 43210" value="" required>
           </div>
         </div>
 
