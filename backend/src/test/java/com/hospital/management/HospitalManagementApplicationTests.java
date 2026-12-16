@@ -151,4 +151,43 @@ class HospitalManagementApplicationTests {
         assertNotNull(overview.get("metrics"));
         assertFalse(adminService.getSettings().isEmpty());
     }
+
+    @Test
+    void paymentMethodsAndPaymentsFlow() {
+        AuthUser patientUser = new AuthUser("USR-PAT1", "patient.doe@hospital.org", "Eleanor Vance", "patient");
+        List<Map<String, Object>> initialMethods = billingService.getPaymentMethods(patientUser);
+        assertFalse(initialMethods.isEmpty(), "Seeded payment methods must exist");
+
+        Map<String, Object> addedCard = billingService.addPaymentMethod(Map.of(
+                "method_type", "credit_card",
+                "provider", "Mastercard",
+                "account_number", "5412751234569876",
+                "expiry", "11/28",
+                "is_default", true
+        ), patientUser);
+        assertEquals("**** **** **** 9876", addedCard.get("masked_account"));
+        assertEquals(1, ((Number) addedCard.get("is_default")).intValue());
+
+        Map<String, Object> addedUpi = billingService.addPaymentMethod(Map.of(
+                "method_type", "upi",
+                "provider", "PhonePe",
+                "account_number", "eleanor@ybl"
+        ), patientUser);
+        assertEquals("eleanor@ybl", addedUpi.get("masked_account"));
+
+        Map<String, Object> inv = billingService.createInvoice(Map.of(
+                "patient_id", "PAT-1001",
+                "items", List.of(Map.of("description", "ECG Test", "item_type", "laboratory", "quantity", 1, "unit_price", 100.0))
+        ), ADMIN);
+        Map<String, Object> paidInv = billingService.recordPayment((String) inv.get("id"), Map.of(
+                "amount", 105.0,
+                "payment_method", "upi"
+        ), patientUser);
+        assertEquals("paid", paidInv.get("status"));
+
+        List<Map<String, Object>> payments = billingService.getAllPayments(Map.of("payment_method", "upi"));
+        assertFalse(payments.isEmpty());
+
+        billingService.deletePaymentMethod((String) addedUpi.get("id"), patientUser);
+    }
 }

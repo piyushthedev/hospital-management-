@@ -397,9 +397,24 @@ public class DatabaseInitializer {
                   public_key TEXT,
                   created_at VARCHAR(64)
                 )""");
+
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS payment_methods (
+                  id VARCHAR(128) PRIMARY KEY,
+                  user_id VARCHAR(128),
+                  method_type VARCHAR(64) NOT NULL,
+                  label VARCHAR(255) NOT NULL,
+                  provider VARCHAR(128),
+                  masked_account VARCHAR(128) NOT NULL,
+                  expiry VARCHAR(32),
+                  is_default INTEGER DEFAULT 0,
+                  status VARCHAR(32) DEFAULT 'active',
+                  created_at VARCHAR(64)
+                )""");
     }
 
     private void seedInitialData() {
+        seedDefaultPaymentMethods();
         Long userCount = jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class);
         if (userCount != null && userCount > 0) {
             return;
@@ -594,5 +609,24 @@ public class DatabaseInitializer {
     private void insertBiometric(String id, String userId, String credId, String device, String now) {
         jdbc.update("INSERT INTO biometric_credentials (id, user_id, credential_id, device_name, created_at) VALUES (?, ?, ?, ?, ?)",
                 id, userId, credId, device, now);
+    }
+
+    private void seedDefaultPaymentMethods() {
+        Long pmCount = jdbc.queryForObject("SELECT COUNT(*) FROM payment_methods", Long.class);
+        if (pmCount != null && pmCount > 0) {
+            return;
+        }
+        String now = HelperUtil.nowUtc();
+        insertPaymentMethod("PM-1001", "USR-PAT1", "credit_card", "Visa Platinum", "Visa", "**** **** **** 4242", "09/29", 1, now);
+        insertPaymentMethod("PM-1002", "USR-PAT1", "upi", "Google Pay UPI", "Google Pay", "eleanor.vance@okicici", null, 0, now);
+        insertPaymentMethod("PM-1003", "USR-PAT1", "insurance", "Blue Cross Shield PPO", "Blue Cross Shield", "BC-8891234-A", null, 0, now);
+        insertPaymentMethod("PM-1004", "USR-ADMIN", "bank_transfer", "Hospital Corporate Escrow", "Chase Treasury ACH", "**** 8810", null, 1, now);
+    }
+
+    private void insertPaymentMethod(String id, String userId, String type, String label, String provider, String masked, String expiry, int isDefault, String now) {
+        jdbc.update("""
+                INSERT INTO payment_methods (id, user_id, method_type, label, provider, masked_account, expiry, is_default, status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
+                """, id, userId, type, label, provider, masked, expiry, isDefault, now);
     }
 }

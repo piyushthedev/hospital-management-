@@ -231,7 +231,15 @@ class ApiClient {
     getReceipt: (id) => this.request(`/billing/invoices/${id}/receipt`),
     createInvoice: (data) => this.request('/billing/invoices', { method: 'POST', body: JSON.stringify(data) }),
     recordPayment: (id, data) => this.request(`/billing/invoices/${id}/payments`, { method: 'POST', body: JSON.stringify(data) }),
-    getSummary: () => this.request('/billing/summary')
+    getSummary: () => this.request('/billing/summary'),
+    getPayments: (params = {}) => {
+      const qs = new URLSearchParams(params).toString();
+      return this.request(`/billing/payments${qs ? `?${qs}` : ''}`);
+    },
+    getPaymentMethods: () => this.request('/billing/payment-methods'),
+    addPaymentMethod: (data) => this.request('/billing/payment-methods', { method: 'POST', body: JSON.stringify(data) }),
+    setDefaultPaymentMethod: (id) => this.request(`/billing/payment-methods/${id}/default`, { method: 'PUT' }),
+    deletePaymentMethod: (id) => this.request(`/billing/payment-methods/${id}`, { method: 'DELETE' })
   };
 
   // --- Laboratory Endpoints ---

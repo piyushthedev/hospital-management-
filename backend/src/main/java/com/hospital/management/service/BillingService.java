@@ -285,8 +285,19 @@ public class BillingService {
         String newStatus = isFullyPaid ? "paid" : "partially_paid";
 
         String paymentId = HelperUtil.generateId("PAY");
-        String paymentMethod = HelperUtil.str(data, "payment_method", "credit_card");
-        String refNum = HelperUtil.str(data, "reference_number", "");
+        String paymentMethod = HelperUtil.str(data, "payment_method", "credit_card").trim().toLowerCase();
+        String refNum = HelperUtil.str(data, "reference_number", "").trim();
+        if (refNum.isEmpty()) {
+            String prefix = switch (paymentMethod) {
+                case "upi" -> "UPI";
+                case "insurance" -> "CLM";
+                case "net_banking", "bank_transfer" -> "NEFT";
+                case "wallet" -> "WLT";
+                case "cash" -> "CASH";
+                default -> "TXN";
+            };
+            refNum = HelperUtil.generateId(prefix);
+        }
         String notes = HelperUtil.str(data, "notes", "");
         String now = HelperUtil.nowUtc();
 
@@ -297,8 +308,127 @@ public class BillingService {
 
         jdbc.update("UPDATE invoices SET paid_amount = ?, status = ? WHERE id = ?", newPaidAmount, newStatus, invoiceId);
 
-        audit.log(user, "PAYMENT_RECORDED", "billing", "Payment of $" + parsedAmount + " received for " + invoiceId + " via " + paymentMethod);
+        audit.log(user, "PAYMENT_RECORDED", "billing", "Payment of $" + parsedAmount + " received for " + invoiceId + " via " + paymentMethod + " (" + refNum + ")");
         return getInvoiceById(invoiceId);
+    }
+
+    public List<Map<String, Object>> getAllPayments(Map<String, String> filters) {
+        StringBuilder sql = new StringBuilder("""
+                SELECT p.*, i.patient_id, i.patient_name, i.total_amount as invoice_total, i.status as invoice_status
+                FROM payments p
+                JOIN invoices i ON p.invoice_id = i.id
+                WHERE 1=1
+                """);
+        List<Object> params = new ArrayList<>();
+
+        if (!HelperUtil.isBlank(filters.get("patient_id"))) {
+            sql.append(" AND i.patient_id = ?");
+            params.add(filters.get("patient_id"));
+        }
+        if (!HelperUtil.isBlank(filters.get("payment_method"))) {
+            sql.append(" AND LOWER(p.payment_method) = LOWER(?)");
+            params.add(filters.get("payment_method"));
+        }
+        if (!HelperUtil.isBlank(filters.get("search"))) {
+            sql.append(" AND (LOWER(p.id) LIKE LOWER(?) OR LOWER(p.invoice_id) LIKE LOWER(?) OR LOWER(i.patient_name) LIKE LOWER(?) OR LOWER(COALESCE(p.reference_number,'')) LIKE LOWER(?))");
+            String term = "%" + filters.get("search") + "%";
+            params.add(term); params.add(term); params.add(term); params.add(term);
+        }
+
+        sql.append(" ORDER BY p.payment_date DESC, p.created_at DESC");
+        return jdbc.queryForList(sql.toString(), params.toArray());
+    }
+
+    public List<Map<String, Object>> getPaymentMethods(AuthUser user) {
+        if (user != null && "patient".equals(user.role())) {
+            return jdbc.queryForList(
+                    "SELECT * FROM payment_methods WHERE user_id = ? AND status = 'active' ORDER BY is_default DESC, created_at DESC",
+                    user.id()
+            );
+        }
+        return jdbc.queryForList("SELECT * FROM payment_methods WHERE status = 'active' ORDER BY is_default DESC, created_at DESC");
+    }
+
+    public Map<String, Object> addPaymentMethod(Map<String, Object> data, AuthUser user) {
+        String methodType = HelperUtil.str(data, "method_type", "").trim().toLowerCase();
+        String label = HelperUtil.str(data, "label", "").trim();
+        String provider = HelperUtil.str(data, "provider", "").trim();
+        String rawAccount = HelperUtil.str(data, "account_number", HelperUtil.str(data, "masked_account", "")).trim();
+        String expiry = HelperUtil.strOrNull(data, "expiry");
+        boolean makeDefault = Boolean.TRUE.equals(data.get("is_default")) || "1".equals(String.valueOf(data.get("is_default")));
+
+        if (HelperUtil.isBlank(methodType) || HelperUtil.isBlank(rawAccount)) {
+            throw new ApiException("Payment method type and account/card/UPI details are required");
+        }
+
+        String masked = maskPaymentAccount(methodType, rawAccount);
+        if (HelperUtil.isBlank(label)) {
+            label = switch (methodType) {
+                case "credit_card" -> (provider.isEmpty() ? "Credit Card" : provider) + " " + masked;
+                case "debit_card" -> (provider.isEmpty() ? "Debit Card" : provider) + " " + masked;
+                case "upi" -> (provider.isEmpty() ? "UPI" : provider) + " (" + masked + ")";
+                case "net_banking", "bank_transfer" -> (provider.isEmpty() ? "Bank Account" : provider) + " " + masked;
+                case "insurance" -> (provider.isEmpty() ? "Insurance Policy" : provider) + " (" + masked + ")";
+                case "wallet" -> (provider.isEmpty() ? "Digital Wallet" : provider) + " (" + masked + ")";
+                default -> methodType;
+            };
+        }
+
+        String userId = user != null ? user.id() : null;
+        if (makeDefault && userId != null) {
+            jdbc.update("UPDATE payment_methods SET is_default = 0 WHERE user_id = ?", userId);
+        }
+
+        String id = HelperUtil.generateId("PM");
+        String now = HelperUtil.nowUtc();
+        jdbc.update("""
+                INSERT INTO payment_methods (id, user_id, method_type, label, provider, masked_account, expiry, is_default, status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
+                """, id, userId, methodType, label, provider, masked, expiry, makeDefault ? 1 : 0, now);
+
+        audit.log(user, "PAYMENT_METHOD_ADDED", "billing", "Added payment method " + label + " (" + methodType + ")");
+        return jdbc.queryForMap("SELECT * FROM payment_methods WHERE id = ?", id);
+    }
+
+    public Map<String, Object> setDefaultPaymentMethod(String id, AuthUser user) {
+        List<Map<String, Object>> list = jdbc.queryForList("SELECT * FROM payment_methods WHERE id = ?", id);
+        if (list.isEmpty()) throw new ApiException(404, "Payment method '" + id + "' not found");
+        Map<String, Object> pm = list.get(0);
+        if (user != null && "patient".equals(user.role()) && !user.id().equals(pm.get("user_id"))) {
+            throw new ApiException(403, "Access denied");
+        }
+        if (pm.get("user_id") != null) {
+            jdbc.update("UPDATE payment_methods SET is_default = 0 WHERE user_id = ?", pm.get("user_id"));
+        }
+        jdbc.update("UPDATE payment_methods SET is_default = 1 WHERE id = ?", id);
+        return jdbc.queryForMap("SELECT * FROM payment_methods WHERE id = ?", id);
+    }
+
+    public Map<String, Object> deletePaymentMethod(String id, AuthUser user) {
+        List<Map<String, Object>> list = jdbc.queryForList("SELECT * FROM payment_methods WHERE id = ?", id);
+        if (list.isEmpty()) throw new ApiException(404, "Payment method '" + id + "' not found");
+        Map<String, Object> pm = list.get(0);
+        if (user != null && "patient".equals(user.role()) && !user.id().equals(pm.get("user_id"))) {
+            throw new ApiException(403, "Access denied");
+        }
+        jdbc.update("DELETE FROM payment_methods WHERE id = ?", id);
+        audit.log(user, "PAYMENT_METHOD_REMOVED", "billing", "Removed payment method " + pm.get("label") + " (" + id + ")");
+        return Map.of("success", true, "message", "Payment method removed");
+    }
+
+    private String maskPaymentAccount(String type, String raw) {
+        if ("credit_card".equals(type) || "debit_card".equals(type)) {
+            String digits = raw.replaceAll("[^0-9]", "");
+            if (digits.length() >= 4) {
+                return "**** **** **** " + digits.substring(digits.length() - 4);
+            }
+        } else if ("net_banking".equals(type) || "bank_transfer".equals(type)) {
+            String digits = raw.replaceAll("\\s+", "");
+            if (digits.length() >= 4 && !digits.startsWith("*")) {
+                return "**** " + digits.substring(digits.length() - 4);
+            }
+        }
+        return raw;
     }
 
     public Map<String, Object> getSummary() {
