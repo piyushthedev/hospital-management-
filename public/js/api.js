@@ -84,14 +84,22 @@ class ApiClient {
       }
       return res;
     },
-    sendOtp: (email, purpose = 'login') => this.request('/auth/otp/send', {
-      method: 'POST',
-      body: JSON.stringify({ email, purpose })
-    }),
-    verifyOtp: async (email, code, purpose = 'login') => {
+    sendOtp: (payload, purpose = 'login') => {
+      const body = typeof payload === 'string'
+        ? { identifier: payload, purpose }
+        : { ...(payload || {}), purpose: (payload && payload.purpose) || purpose };
+      return this.request('/auth/otp/send', {
+        method: 'POST',
+        body: JSON.stringify(body)
+      });
+    },
+    verifyOtp: async (payload, code, purpose = 'login') => {
+      const body = typeof payload === 'string'
+        ? { identifier: payload, code, purpose }
+        : { ...(payload || {}), code: (payload && payload.code) || code, purpose: (payload && payload.purpose) || purpose };
       const res = await this.request('/auth/otp/verify', {
         method: 'POST',
-        body: JSON.stringify({ email, code, purpose })
+        body: JSON.stringify(body)
       });
       if (res.token && res.user) {
         this.setSession(res.token, res.user);

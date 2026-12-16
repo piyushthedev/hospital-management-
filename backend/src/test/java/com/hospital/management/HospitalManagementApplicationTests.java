@@ -71,6 +71,47 @@ class HospitalManagementApplicationTests {
         assertNotNull(regRes.get("token"));
         List<Map<String, Object>> accounts = billingService.getPatientBillingAccounts(Map.of("search", "Clara Oswald"));
         assertFalse(accounts.isEmpty(), "Self-registered patient must have billing account");
+
+        // OTP login via existing account's mobile number must dispatch to both email and SMS
+        Map<String, Object> phoneOtpSent = authService.sendOtp(Map.of("identifier", "555-100-0001", "purpose", "login"));
+        assertNotNull(phoneOtpSent.get("code"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> channels = (Map<String, Object>) phoneOtpSent.get("channels");
+        assertTrue(channels.containsKey("email"), "Should resolve and target account email");
+        assertTrue(channels.containsKey("sms"), "Should target account mobile number");
+        Map<String, Object> phoneOtpVerified = authService.verifyOtp(Map.of(
+                "identifier", "+1 555-100-0001",
+                "code", String.valueOf(phoneOtpSent.get("code")),
+                "purpose", "login"
+        ));
+        assertNotNull(phoneOtpVerified.get("token"));
+
+        // OTP login for unregistered user providing both email and mobile auto-provisions patient + billing
+        String customEmail = "otp.tester." + System.nanoTime() + "@example.com";
+        String customPhone = "+1 555 222 8899";
+        Map<String, Object> dualOtpSent = authService.sendOtp(Map.of("email", customEmail, "phone", customPhone));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> dualChannels = (Map<String, Object>) dualOtpSent.get("channels");
+        assertEquals(2, dualChannels.size());
+        Map<String, Object> dualOtpVerified = authService.verifyOtp(Map.of(
+                "email", customEmail,
+                "phone", customPhone,
+                "code", String.valueOf(dualOtpSent.get("code"))
+        ));
+        assertNotNull(dualOtpVerified.get("token"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> provisionedUser = (Map<String, Object>) dualOtpVerified.get("user");
+        assertEquals("patient", provisionedUser.get("role"));
+        assertEquals(customPhone, provisionedUser.get("phone"));
+
+        // Mobile-only OTP login auto-provisions without SQL NOT NULL violations
+        String mobileOnly = "+1 555 333 7788";
+        Map<String, Object> mobileOnlySent = authService.sendOtp(Map.of("identifier", mobileOnly));
+        Map<String, Object> mobileOnlyVerified = authService.verifyOtp(Map.of(
+                "identifier", mobileOnly,
+                "code", String.valueOf(mobileOnlySent.get("code"))
+        ));
+        assertNotNull(mobileOnlyVerified.get("token"));
     }
 
     @Test

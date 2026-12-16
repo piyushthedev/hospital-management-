@@ -5,10 +5,16 @@
 const LoginView = {
   currentTab: 'password', // 'password' | 'otp' | 'biometric' | 'register'
   otpState: {
+    identifier: 'admin@hospital.org',
+    secondary: '',
     email: 'admin@hospital.org',
+    phone: '',
     step: 'request', // 'request' | 'verify'
     sentCode: '',
-    phoneMask: ''
+    emailMask: '',
+    phoneMask: '',
+    channels: null,
+    simulated: true
   },
   biometricState: {
     email: 'admin@hospital.org',
@@ -173,6 +179,54 @@ const LoginView = {
     }
   },
 
+  escapeHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, (ch) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[ch]));
+  },
+
+  buildOtpRequestPayload(primary, secondary) {
+    const payload = { purpose: 'login' };
+    const assignContact = (val) => {
+      if (!val) return;
+      if (val.includes('@')) {
+        if (!payload.email) payload.email = val;
+      } else if (!payload.phone) {
+        payload.phone = val;
+      }
+    };
+    assignContact((primary || '').trim());
+    assignContact((secondary || '').trim());
+    if (!payload.email && !payload.phone && primary) {
+      payload.identifier = primary.trim();
+    }
+    return payload;
+  },
+
+  renderOtpChannels() {
+    const channels = this.otpState.channels || {};
+    const items = [];
+    if (channels.email) {
+      const live = channels.email.status === 'sent';
+      items.push(`
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; font-size:0.75rem; margin-top:0.35rem;">
+          <span>📧 Email: <strong>${this.escapeHtml(channels.email.target)}</strong></span>
+          <span class="badge ${live ? 'badge-success' : 'badge-info'}" style="font-size:0.65rem;">${live ? 'Live Email Sent' : 'Simulated'}</span>
+        </div>
+      `);
+    }
+    if (channels.sms) {
+      const live = channels.sms.status === 'sent';
+      items.push(`
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; font-size:0.75rem; margin-top:0.35rem;">
+          <span>📱 SMS: <strong>${this.escapeHtml(channels.sms.target)}</strong></span>
+          <span class="badge ${live ? 'badge-success' : 'badge-info'}" style="font-size:0.65rem;">${live ? 'Live SMS Sent' : 'Simulated'}</span>
+        </div>
+      `);
+    }
+    return items.join('');
+  },
+
   // --- TAB 2: OTP Verification ---
   renderOtpTab() {
     if (this.otpState.step === 'request') {
@@ -180,20 +234,25 @@ const LoginView = {
         <div style="text-align: center; margin-bottom: 1.25rem;">
           <div style="font-size: 2.25rem; margin-bottom: 0.25rem;">📱</div>
           <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--slate-900);">One-Time Password (OTP) Login</h3>
-          <p style="font-size: 0.825rem; color: #64748b;">Receive a secure 6-digit verification code on your registered email or phone number</p>
+          <p style="font-size: 0.825rem; color: #64748b;">Enter your Mobile Number or Email ID to get a 6-digit OTP on your mail ID and mobile number</p>
         </div>
 
         <form onsubmit="LoginView.handleRequestOtp(event)">
           <div class="form-group">
-            <label class="form-label">Registered Hospital Email</label>
-            <input type="email" id="otp-email" class="form-input" value="${this.otpState.email}" placeholder="doctor.chen@hospital.org" required>
+            <label class="form-label">Mobile Number or Email ID</label>
+            <input type="text" id="otp-identifier" class="form-input" value="${this.escapeHtml(this.otpState.identifier)}" placeholder="+1 (555) 100-0001 or doctor.chen@hospital.org" required>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Also Send OTP To (Optional Email or Mobile Number)</label>
+            <input type="text" id="otp-secondary" class="form-input" value="${this.escapeHtml(this.otpState.secondary)}" placeholder="Optional: add email or mobile to receive OTP on both">
           </div>
 
           <div style="display: flex; gap: 0.4rem; margin-bottom: 1rem; flex-wrap: wrap;">
-            <button type="button" class="btn btn-secondary btn-sm" onclick="LoginView.setOtpEmail('admin@hospital.org')">👑 Admin</button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="LoginView.setOtpEmail('doctor.chen@hospital.org')">🩺 Doctor</button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="LoginView.setOtpEmail('staff.nurse@hospital.org')">📋 Nurse</button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="LoginView.setOtpEmail('patient.doe@hospital.org')">👤 Patient</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="LoginView.setOtpIdentifier('admin@hospital.org')">👑 Admin Email</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="LoginView.setOtpIdentifier('+1 (555) 100-0001')">📱 Admin Mobile</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="LoginView.setOtpIdentifier('doctor.chen@hospital.org')">🩺 Doctor</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="LoginView.setOtpIdentifier('patient.doe@hospital.org')">👤 Patient</button>
           </div>
 
           <div id="otp-req-error" style="color: var(--rose); font-size: 0.8rem; font-weight: 600; margin-bottom: 1rem; display: none;"></div>
@@ -205,33 +264,41 @@ const LoginView = {
       `;
     }
 
+    const targets = [this.otpState.emailMask || this.otpState.email, this.otpState.phoneMask || this.otpState.phone].filter(Boolean);
+    const targetLabel = targets.join(' & ') || this.otpState.identifier;
+
     // Step: Verify
     return `
       <div style="text-align: center; margin-bottom: 1rem;">
         <div style="font-size: 2rem; margin-bottom: 0.25rem;">📩</div>
         <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--slate-900);">Verify Security Code</h3>
         <p style="font-size: 0.825rem; color: #64748b;">
-          Enter the 6-digit code dispatched to <strong>${this.otpState.email}</strong>
+          Enter the 6-digit code dispatched to <strong>${this.escapeHtml(targetLabel)}</strong>
         </p>
       </div>
 
-      <!-- Live Simulated Notification Dispatch Pill -->
+      <!-- Notification Dispatch Status Pill -->
       <div class="otp-dispatch-pill">
         <div style="display: flex; justify-content: space-between; align-items: center; font-weight: 700; margin-bottom: 0.25rem;">
-          <span>📨 Live SMS & Email Simulator</span>
-          <span class="badge badge-success" style="font-size: 0.65rem;">Delivered</span>
+          <span>📨 ${this.otpState.simulated ? 'OTP Delivery Channels (Sandbox)' : 'Live Email & SMS Dispatch'}</span>
+          <span class="badge badge-success" style="font-size: 0.65rem;">Dispatched</span>
         </div>
-        <div>
-          Security Verification Code: <strong style="font-size: 1.1rem; letter-spacing: 0.15em; color: var(--primary);">${this.otpState.sentCode}</strong>
-        </div>
-        <div style="font-size: 0.725rem; color: #60a5fa; margin-top: 0.2rem;">Expires in 5 minutes. Code auto-populated for easy testing.</div>
+        ${this.renderOtpChannels()}
+        ${this.otpState.sentCode ? `
+          <div style="margin-top: 0.5rem;">
+            Security Verification Code: <strong style="font-size: 1.1rem; letter-spacing: 0.15em; color: var(--primary);">${this.escapeHtml(this.otpState.sentCode)}</strong>
+          </div>
+          <div style="font-size: 0.725rem; color: #60a5fa; margin-top: 0.2rem;">Expires in 5 minutes. Auto-populated when running without live SMTP/Twilio keys.</div>
+        ` : `
+          <div style="font-size: 0.75rem; color: #0369a1; margin-top: 0.45rem;">Check your inbox and/or mobile SMS for your 6-digit code. Expires in 5 minutes.</div>
+        `}
       </div>
 
       <form onsubmit="LoginView.handleVerifyOtp(event)">
         <div class="form-group">
           <label class="form-label" style="text-align: center;">Enter 6-Digit Security Code</label>
           <div class="otp-inputs-grid">
-            <input type="text" maxlength="6" id="otp-full-code" class="form-input" value="${this.otpState.sentCode}" style="text-align: center; font-size: 1.6rem; font-weight: 800; letter-spacing: 0.35em;" required>
+            <input type="text" maxlength="6" id="otp-full-code" class="form-input" value="${this.escapeHtml(this.otpState.sentCode)}" style="text-align: center; font-size: 1.6rem; font-weight: 800; letter-spacing: 0.35em;" placeholder="123456" required>
           </div>
         </div>
 
@@ -242,22 +309,29 @@ const LoginView = {
         </button>
 
         <div style="display: flex; justify-content: space-between; font-size: 0.8rem;">
-          <a href="javascript:void(0)" onclick="LoginView.resetOtpStep()" style="color: #64748b; text-decoration: none;">← Change Email</a>
+          <a href="javascript:void(0)" onclick="LoginView.resetOtpStep()" style="color: #64748b; text-decoration: none;">← Change Mobile / Email</a>
           <a href="javascript:void(0)" onclick="LoginView.resendOtp()" style="color: var(--primary); font-weight: 700; text-decoration: none;">Resend Code</a>
         </div>
       </form>
     `;
   },
 
+  setOtpIdentifier(value) {
+    this.otpState.identifier = value;
+    const input = document.getElementById('otp-identifier');
+    if (input) input.value = value;
+  },
+
   setOtpEmail(email) {
-    this.otpState.email = email;
-    const input = document.getElementById('otp-email');
-    if (input) input.value = email;
+    this.setOtpIdentifier(email);
   },
 
   async handleRequestOtp(e) {
     if (e && e.preventDefault) e.preventDefault();
-    const email = document.getElementById('otp-email')?.value.trim();
+    const domPrimary = document.getElementById('otp-identifier')?.value.trim();
+    const domSecondary = document.getElementById('otp-secondary')?.value.trim();
+    const primary = domPrimary !== undefined ? domPrimary : this.otpState.identifier;
+    const secondary = domSecondary !== undefined ? domSecondary : this.otpState.secondary;
     const errorEl = document.getElementById('otp-req-error');
     const btn = document.getElementById('otp-send-btn');
 
@@ -268,12 +342,24 @@ const LoginView = {
     }
 
     try {
-      const res = await api.auth.sendOtp(email, 'login');
-      this.otpState.email = email;
-      this.otpState.step = 'verify';
-      this.otpState.sentCode = res.code || '';
+      const payload = this.buildOtpRequestPayload(primary, secondary);
+      const res = await api.auth.sendOtp(payload, 'login');
+      this.otpState.identifier = primary;
+      this.otpState.secondary = secondary;
+      this.otpState.email = res.email || payload.email || '';
+      this.otpState.phone = res.phone || payload.phone || '';
+      this.otpState.emailMask = res.emailMask || '';
       this.otpState.phoneMask = res.phoneMask || '';
-      showToast(`Verification code sent to ${email}! Code: ${res.code}`, 'success');
+      this.otpState.channels = res.channels || null;
+      this.otpState.simulated = res.simulated !== false;
+      this.otpState.sentCode = res.code || '';
+      this.otpState.step = 'verify';
+
+      const targetSummary = [res.email, res.phone].filter(Boolean).join(' & ') || primary;
+      showToast(
+        res.code ? `OTP sent to ${targetSummary}! Code: ${res.code}` : `OTP sent to ${targetSummary}!`,
+        'success'
+      );
       this.switchTab('otp');
     } catch (err) {
       if (errorEl) {
@@ -300,7 +386,13 @@ const LoginView = {
     }
 
     try {
-      await api.auth.verifyOtp(this.otpState.email, code, 'login');
+      await api.auth.verifyOtp({
+        identifier: this.otpState.identifier,
+        email: this.otpState.email,
+        phone: this.otpState.phone,
+        code,
+        purpose: 'login'
+      });
       showToast(`OTP verified! Welcome, ${api.user.name}`, 'success');
       App.navigate('dashboard');
     } catch (err) {
@@ -321,7 +413,7 @@ const LoginView = {
   },
 
   resendOtp() {
-    this.handleRequestOtp(new Event('submit'));
+    this.handleRequestOtp(null);
   },
 
   // --- TAB 3: Biometric Fingerprint (Touch ID / Passkey) ---

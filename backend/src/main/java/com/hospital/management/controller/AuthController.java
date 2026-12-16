@@ -60,14 +60,14 @@ public class AuthController {
 
     @PostMapping("/otp/send")
     public Map<String, Object> sendOtp(@RequestBody Map<String, Object> body) {
-        return authService.sendOtp(HelperUtil.str(body, "email", ""), HelperUtil.str(body, "purpose", "login"));
+        return authService.sendOtp(body);
     }
 
     @PostMapping("/otp/verify")
     public Map<String, Object> verifyOtp(@RequestBody Map<String, Object> body) {
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("success", true);
-        res.putAll(authService.verifyOtp(HelperUtil.str(body, "email", ""), HelperUtil.str(body, "code", ""), HelperUtil.str(body, "purpose", "login")));
+        res.putAll(authService.verifyOtp(body));
         return res;
     }
 
