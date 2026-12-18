@@ -44,7 +44,7 @@ resource "null_resource" "deploy_application" {
 
   provisioner "remote-exec" {
     inline = [
-      "set -euo pipefail",
+      "set -eu",
       "if command -v cloud-init >/dev/null 2>&1; then sudo cloud-init status --wait || true; fi",
       "sudo mv /tmp/hospital-management.env.tf /etc/hospital-management.env",
       "sudo chown root:ubuntu /etc/hospital-management.env",
