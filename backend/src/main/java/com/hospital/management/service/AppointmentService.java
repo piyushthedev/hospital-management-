@@ -21,6 +21,7 @@ public class AppointmentService {
     private static final String KEY_DOCTOR_ID = "doctor_id";
     private static final String KEY_PATIENT_ID = "patient_id";
     private static final String KEY_DEPT_ID = "department_id";
+    private static final String KEY_APPOINTMENT_DATE = "appointment_date";
     private static final String KEY_NOTES = "notes";
     private static final String MODULE_APPOINTMENTS = "appointments";
     private static final String NOT_FOUND_SUFFIX = "' not found";
@@ -42,7 +43,7 @@ public class AppointmentService {
         HelperUtil.addEq(sql, params, KEY_DOCTOR_ID, filters.get(KEY_DOCTOR_ID));
         HelperUtil.addEq(sql, params, KEY_PATIENT_ID, filters.get(KEY_PATIENT_ID));
         HelperUtil.addEq(sql, params, KEY_DEPT_ID, filters.get(KEY_DEPT_ID));
-        HelperUtil.addEq(sql, params, "appointment_date", filters.get("date"));
+        HelperUtil.addEq(sql, params, KEY_APPOINTMENT_DATE, filters.get("date"));
         HelperUtil.addEq(sql, params, "status", filters.get("status"));
 
         sql.append(" ORDER BY appointment_date DESC, time_slot ASC");
@@ -58,7 +59,7 @@ public class AppointmentService {
     public Map<String, Object> create(Map<String, Object> data, AuthUser user) {
         String patientInput = HelperUtil.str(data, KEY_PATIENT_ID, "").trim();
         String doctorInput = HelperUtil.str(data, KEY_DOCTOR_ID, "").trim();
-        String appointmentDate = normalizeDate(HelperUtil.str(data, "appointment_date", "").trim());
+        String appointmentDate = normalizeDate(HelperUtil.str(data, KEY_APPOINTMENT_DATE, "").trim());
         String timeSlot = HelperUtil.str(data, "time_slot", "").trim();
 
         if (HelperUtil.isBlank(patientInput) || HelperUtil.isBlank(doctorInput) || HelperUtil.isBlank(appointmentDate) || HelperUtil.isBlank(timeSlot)) {
@@ -137,7 +138,7 @@ public class AppointmentService {
 
     public Map<String, Object> reschedule(String id, Map<String, Object> data, AuthUser user) {
         Map<String, Object> apt = getById(id);
-        String newDate = HelperUtil.str(data, "appointment_date", "");
+        String newDate = HelperUtil.str(data, KEY_APPOINTMENT_DATE, "");
         String newSlot = HelperUtil.str(data, "time_slot", "");
         if (HelperUtil.isBlank(newDate) || HelperUtil.isBlank(newSlot)) {
             throw new ApiException("New date and time slot are required for rescheduling");

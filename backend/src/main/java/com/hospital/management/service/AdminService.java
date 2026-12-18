@@ -15,8 +15,8 @@ import java.util.Set;
 @Service
 public class AdminService {
 
-    private static final Set<String> ALLOWED_ROLES = Set.of("admin", "doctor", "staff", "patient", "accountant");
     private static final String MODULE_ADMIN = "admin";
+    private static final Set<String> ALLOWED_ROLES = Set.of(MODULE_ADMIN, "doctor", "staff", "patient", "accountant");
     private static final String KEY_TOTAL = "total";
     private static final String KEY_AVAILABLE = "available";
     private static final String KEY_STATUS = "status";

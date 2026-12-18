@@ -14,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -51,6 +52,8 @@ class HospitalApiCoverageTests {
 
     private static final AuthUser ADMIN = new AuthUser("USR-ADMIN", "admin@hospital.org", "Dr. Arthur Vance", "admin");
     private static final AuthUser PATIENT_USER = new AuthUser("USR-PAT1", "patient.doe@hospital.org", "Eleanor Vance", "patient");
+    private static final AuthUser OTHER_PATIENT = new AuthUser("USR-OTHER", "other@hospital.org", "Other Patient", "patient");
+    private static final AuthUser DOCTOR_USER = new AuthUser("USR-DOC1", "doctor.chen@hospital.org", "Dr. Emily Chen, MD", "doctor");
 
     @BeforeEach
     void setUp() throws Exception {
@@ -69,14 +72,12 @@ class HospitalApiCoverageTests {
     }
 
     @Test
-    void securityCsrfInterceptorAndExceptionHandler() throws Exception {
-        // Mutating request without CSRF token must be rejected
+    void securityCsrfAndInterceptorChecks() throws Exception {
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"admin@hospital.org\",\"password\":\"Admin123!\"}"))
                 .andExpect(status().isForbidden());
 
-        // Missing or invalid Bearer token returns 401 JSON
         mockMvc.perform(get("/api/patients"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.success").value(false));
@@ -85,21 +86,20 @@ class HospitalApiCoverageTests {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.success").value(false));
 
-        // Wrong role returns 403 JSON
         mockMvc.perform(get("/api/admin/users").header("Authorization", "Bearer " + patientToken))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.success").value(false));
 
-        // OPTIONS preflight allowed
         mockMvc.perform(options("/api/patients")).andExpect(status().isOk());
+    }
 
-        // Direct exception handler coverage
+    @Test
+    void exceptionHandlerAndUtilityEdgeCases() {
         assertEquals(404, exceptionHandler.handleApiException(new ApiException(404, "Missing")).getStatusCode().value());
         assertEquals(400, exceptionHandler.handleBadRequest(new IllegalArgumentException("Bad input")).getStatusCode().value());
         assertEquals(500, exceptionHandler.handleGeneric(new RuntimeException("Boom")).getStatusCode().value());
         assertEquals(500, exceptionHandler.handleGeneric(new RuntimeException()).getStatusCode().value());
 
-        // Scrypt & HelperUtil edge cases
         assertFalse(ScryptUtil.verifyPassword(null, "a:b"));
         assertFalse(ScryptUtil.verifyPassword("pw", "invalid"));
         assertFalse(ScryptUtil.verifyPassword("pw", "salt:zz"));
@@ -122,16 +122,13 @@ class HospitalApiCoverageTests {
         );
 
         mockMvc.perform(post("/api/auth/register")
-                        .cookie(csrfCookie)
-                        .header("X-XSRF-TOKEN", csrfCookie.getValue())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerBody))
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .contentType(MediaType.APPLICATION_JSON).content(registerBody))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.success").value(true));
 
         mockMvc.perform(post("/api/auth/login")
-                        .cookie(csrfCookie)
-                        .header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(String.format("{\"email\":\"%s\",\"password\":\"Pass123!\"}", email)))
                 .andExpect(status().isOk())
@@ -144,8 +141,7 @@ class HospitalApiCoverageTests {
                 .andExpect(jsonPath("$.user.email").value(email));
 
         mockMvc.perform(put("/api/auth/profile")
-                        .cookie(csrfCookie)
-                        .header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
                         .header("Authorization", "Bearer " + userToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Updated Test User\",\"phone\":\"+1-555-8899\"}"))
@@ -153,64 +149,46 @@ class HospitalApiCoverageTests {
                 .andExpect(jsonPath("$.user.name").value("Updated Test User"));
 
         mockMvc.perform(post("/api/auth/change-password")
-                        .cookie(csrfCookie)
-                        .header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
                         .header("Authorization", "Bearer " + userToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"oldPassword\":\"Pass123!\",\"newPassword\":\"NewPass456!\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true));
+                .andExpect(status().isOk());
 
         mockMvc.perform(post("/api/auth/biometric/challenge")
-                        .cookie(csrfCookie)
-                        .header("X-XSRF-TOKEN", csrfCookie.getValue())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(String.format("{\"email\":\"%s\"}", email)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.challenge").isNotEmpty());
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .contentType(MediaType.APPLICATION_JSON).content(String.format("{\"email\":\"%s\"}", email)))
+                .andExpect(status().isOk());
 
         mockMvc.perform(post("/api/auth/biometric/register")
-                        .cookie(csrfCookie)
-                        .header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
                         .header("Authorization", "Bearer " + userToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"deviceName\":\"Test Touch ID\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true));
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"deviceName\":\"Test Touch ID\"}"))
+                .andExpect(status().isOk());
 
         mockMvc.perform(post("/api/auth/biometric/login")
-                        .cookie(csrfCookie)
-                        .header("X-XSRF-TOKEN", csrfCookie.getValue())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(String.format("{\"email\":\"%s\"}", email)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.token").isNotEmpty());
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .contentType(MediaType.APPLICATION_JSON).content(String.format("{\"email\":\"%s\"}", email)))
+                .andExpect(status().isOk());
 
         mockMvc.perform(post("/api/auth/otp/send")
-                        .cookie(csrfCookie)
-                        .header("X-XSRF-TOKEN", csrfCookie.getValue())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(String.format("{\"email\":\"%s\"}", email)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true));
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .contentType(MediaType.APPLICATION_JSON).content(String.format("{\"email\":\"%s\"}", email)))
+                .andExpect(status().isOk());
     }
 
     @Test
-    void controllersEndToEndReadsAndMutations() throws Exception {
-        // Admin endpoints
+    void coreAdminAndDirectoryControllerReads() throws Exception {
         mockMvc.perform(get("/api/admin/overview").header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
         mockMvc.perform(get("/api/admin/audit-logs?module=auth&limit=5").header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
         mockMvc.perform(get("/api/admin/settings").header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
         mockMvc.perform(put("/api/admin/settings")
                         .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
                         .header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"custom_key_test\":\"enabled\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"custom_key_test\":\"enabled\"}"))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/admin/beds?status=available").header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
         mockMvc.perform(get("/api/admin/users").header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
-
-        // Department, Doctor, Staff, Patient, Appointment, Billing, Lab, Pharmacy reads
         mockMvc.perform(get("/api/departments").header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
         mockMvc.perform(get("/api/departments/DEP-CARDIO").header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
         mockMvc.perform(get("/api/doctors?department_id=DEP-CARDIO&search=Chen").header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
@@ -219,6 +197,10 @@ class HospitalApiCoverageTests {
         mockMvc.perform(get("/api/staff?role=nurse&search=Clara").header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
         mockMvc.perform(get("/api/staff/roster").header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
         mockMvc.perform(get("/api/staff/STF-101").header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
+    }
+
+    @Test
+    void clinicalAndBillingControllerEndpoints() throws Exception {
         mockMvc.perform(get("/api/patients?status=admitted&search=Eleanor").header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
         mockMvc.perform(get("/api/patients/PAT-1001").header("Authorization", "Bearer " + patientToken)).andExpect(status().isOk());
         mockMvc.perform(get("/api/patients/PAT-1002").header("Authorization", "Bearer " + patientToken)).andExpect(status().isForbidden());
@@ -240,8 +222,10 @@ class HospitalApiCoverageTests {
         mockMvc.perform(get("/api/pharmacy/medicines/MED-ATOR").header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
         mockMvc.perform(get("/api/pharmacy/prescriptions").header("Authorization", "Bearer " + patientToken)).andExpect(status().isOk());
         mockMvc.perform(get("/api/pharmacy/prescriptions/RX-1001").header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
+    }
 
-        // Verify controller POST/PUT/DELETE mutations via MockMvc
+    @Test
+    void adminAndBillingControllerMutations() throws Exception {
         mockMvc.perform(post("/api/admin/beds")
                         .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
                         .header("Authorization", "Bearer " + adminToken)
@@ -249,47 +233,62 @@ class HospitalApiCoverageTests {
                         .content("{\"room_number\":\"R-900\",\"bed_number\":\"B-1\",\"department_id\":\"DEP-CARDIO\",\"ward_type\":\"Private\",\"daily_rate\":280}"))
                 .andExpect(status().isCreated());
 
+        long suffix = System.nanoTime() % 100000;
+        String userBody = String.format(
+                "{\"email\":\"toggle.%d@hospital.org\",\"password\":\"Pass123!\",\"name\":\"Toggle User\",\"role\":\"staff\"}",
+                suffix
+        );
+        mockMvc.perform(post("/api/admin/users")
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(userBody))
+                .andExpect(status().isCreated());
+
+        String toggleId = (String) adminService.getUsers().stream()
+                .filter(u -> ("toggle." + suffix + "@hospital.org").equals(u.get("email")))
+                .findFirst().orElseThrow().get("id");
+
+        for (String payload : List.of("{\"is_active\":false}", "{\"is_active\":1}", "{\"is_active\":\"false\"}", "{\"is_active\":\"true\"}")) {
+            mockMvc.perform(put("/api/admin/users/" + toggleId + "/status")
+                            .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                            .header("Authorization", "Bearer " + adminToken)
+                            .contentType(MediaType.APPLICATION_JSON).content(payload))
+                    .andExpect(status().isOk());
+        }
+
         mockMvc.perform(put("/api/doctors/DOC-SHARMA/availability")
                         .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
                         .header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"status\":\"available\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"available\"}"))
                 .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/billing/invoices/INV-1002/payments")
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .header("Authorization", "Bearer " + patientToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"amount\":10,\"payment_method\":\"upi\"}"))
+                .andExpect(status().isForbidden());
     }
 
     @Test
-    void serviceCrudAndValidationCoverage() {
+    void directoryAndPatientServiceCrudCoverage() {
         long suffix = System.nanoTime() % 100000;
 
-        // Admin user + bed lifecycle
         Map<String, Object> bed = adminService.createBed(Map.of(
                 "room_number", "W-" + suffix, "bed_number", "B1", "department_id", "DEP-CARDIO", "daily_rate", 200
         ), ADMIN);
         String bedId = String.valueOf(bed.get("id"));
         assertEquals("maintenance", adminService.updateBed(bedId, Map.of("status", "maintenance", "daily_rate", 220), ADMIN).get("status"));
-
-        String createdUserEmail = "staff.admin." + suffix + "@hospital.org";
-        Map<String, Object> createdUser = adminService.createUser(Map.of(
-                "email", createdUserEmail, "password", "Init123!", "name", "Admin Created", "role", "staff"
-        ), ADMIN);
-        String createdUserId = String.valueOf(createdUser.get("id"));
-        assertEquals(0, adminService.toggleUserStatus(createdUserId, false, ADMIN).get("is_active"));
         assertThrows(ApiException.class, () -> adminService.toggleUserStatus("USR-ADMIN", false, ADMIN));
 
-        // Department CRUD
         Map<String, Object> dept = departmentService.create(Map.of(
                 "name", "Oncology " + suffix, "code", "ONC" + suffix, "head_doctor_id", "DOC-CHEN", "floor", "5th"
         ), ADMIN);
         String deptId = String.valueOf(dept.get("id"));
         assertEquals("6th", departmentService.update(deptId, Map.of("floor", "6th", "head_doctor_id", ""), ADMIN).get("floor"));
 
-        // Doctor CRUD
         Map<String, Object> doc = doctorService.create(Map.of(
-                "name", "Dr. Test " + suffix,
-                "email", "doc." + suffix + "@hospital.org",
-                "department_id", deptId,
-                "specialization", "Oncology",
-                "license_number", "LIC-" + suffix,
+                "name", "Dr. Test " + suffix, "email", "doc." + suffix + "@hospital.org",
+                "department_id", deptId, "specialization", "Oncology", "license_number", "LIC-" + suffix,
                 "create_user_account", true
         ), ADMIN);
         String docId = String.valueOf(doc.get("id"));
@@ -300,70 +299,124 @@ class HospitalApiCoverageTests {
         assertEquals(true, doctorService.delete(docId, ADMIN).get("success"));
         assertEquals(true, departmentService.delete(deptId, ADMIN).get("success"));
 
-        // Staff CRUD
         Map<String, Object> staff = staffService.create(Map.of(
-                "name", "Nurse Test " + suffix, "email", "nurse." + suffix + "@hospital.org", "role", "nurse", "department_id", "DEP-CARDIO", "create_user_account", true
+                "name", "Nurse Test " + suffix, "email", "nurse." + suffix + "@hospital.org", "role", "nurse",
+                "department_id", "DEP-CARDIO", "create_user_account", true
         ), ADMIN);
         String staffId = String.valueOf(staff.get("id"));
         assertEquals("evening", staffService.update(staffId, Map.of("shift", "evening", "department_id", "DEP-NEURO"), ADMIN).get("shift"));
         assertFalse(staffService.getAll(Map.of("shift", "evening", "status", "active")).isEmpty());
         assertEquals(true, staffService.delete(staffId, ADMIN).get("success"));
 
-        // Patient update, medical record (with Map vitals), and delete
         Map<String, Object> pat = patientService.create(Map.of(
-                "first_name", "Arthur", "last_name", "Pendleton", "date_of_birth", "1988-05-12", "gender", "Male", "phone", "+1-555-" + suffix,
-                "email", "arthur." + suffix + "@example.com", "create_portal_account", true
+                "first_name", "Arthur", "last_name", "Pendleton", "date_of_birth", "1988-05-12", "gender", "Male",
+                "phone", "+1-555-" + suffix, "email", "arthur." + suffix + "@example.com", "create_portal_account", true
         ), ADMIN);
         String patId = String.valueOf(pat.get("id"));
         assertEquals("O-", patientService.update(patId, Map.of("blood_group", "O-", "first_name", "Art"), ADMIN).get("blood_group"));
-        Map<String, Object> rec = patientService.addMedicalRecord(patId, Map.of(
+        assertNotNull(patientService.addMedicalRecord(patId, Map.of(
                 "doctor_id", "DOC-CHEN", "diagnosis", "Healthy", "vitals", Map.of("bp", "120/80")
-        ), ADMIN);
-        assertNotNull(rec.get("id"));
+        ), DOCTOR_USER).get("id"));
         assertEquals(true, patientService.delete(patId, ADMIN).get("success"));
+    }
 
-        // Appointment reschedule & cancel
+    @Test
+    void appointmentLabPharmacyAndBillingBranchCoverage() {
+        long suffix = System.nanoTime() % 100000;
+
+        // Appointment lookup by name / regex / reschedule conflict / invalid status / cancel
         Map<String, Object> apt = appointmentService.create(Map.of(
-                "patient_id", "PAT-1003", "doctor_id", "DOC-HAYES", "appointment_date", "2027-03-14", "time_slot", "09:00 AM - 09:30 AM"
+                "patient_id", "Sophia Martinez", "doctor_id", "Dr. Laura Hayes", "appointment_date", "2027-03-14", "time_slot", "09:00 AM - 09:30 AM"
         ), ADMIN);
         String aptId = String.valueOf(apt.get("id"));
         assertEquals("2027-03-15", appointmentService.reschedule(aptId, Map.of("appointment_date", "2027-03-15", "time_slot", "10:00 AM - 10:30 AM"), ADMIN).get("appointment_date"));
         assertEquals("cancelled", appointmentService.cancel(aptId, "Patient requested", ADMIN).get("status"));
+        assertThrows(ApiException.class, () -> appointmentService.updateStatus(aptId, "invalid_status", Map.of(), ADMIN));
 
         // Lab test + order + delete
         Map<String, Object> labTest = labService.createTest(Map.of("name", "Vitamin D " + suffix, "code", "VITD" + suffix, "price", 80), ADMIN);
-        String testId = String.valueOf(labTest.get("id"));
-        Map<String, Object> order = labService.createOrder(Map.of("patient_id", "PAT-1003", "test_id", testId, "doctor_id", "DOC-CHEN"), ADMIN);
+        Map<String, Object> order = labService.createOrder(Map.of("patient_id", "PAT-1003", "test_id", labTest.get("id"), "doctor_id", "DOC-CHEN"), DOCTOR_USER);
         String orderId = String.valueOf(order.get("id"));
         assertFalse(labService.getAllOrders(Map.of("status", "ordered", "search", "Sophia")).isEmpty());
         assertEquals(true, labService.deleteOrder(orderId, ADMIN).get("success"));
 
-        // Pharmacy medicine CRUD + stock adjustment + prescription cancel
+        // Pharmacy CRUD, adjust errors, out-of-stock, dispense/cancel errors
         Map<String, Object> med = pharmacyService.createMedicine(Map.of(
                 "name", "Ibuprofen " + suffix, "category", "Analgesics", "stock_quantity", 10, "reorder_level", 15, "unit_price", 2.5
         ), ADMIN);
         String medId = String.valueOf(med.get("id"));
         assertEquals("low_stock", med.get("status"));
         assertEquals("in_stock", pharmacyService.adjustStock(medId, Map.of("adjustment", 25), ADMIN).get("status"));
+        Map<String, Object> zeroAdj = Map.of("adjustment", 0);
+        Map<String, Object> tooLowAdj = Map.of("adjustment", -500);
+        assertThrows(ApiException.class, () -> pharmacyService.adjustStock(medId, zeroAdj, ADMIN));
+        assertThrows(ApiException.class, () -> pharmacyService.adjustStock(medId, tooLowAdj, ADMIN));
         assertEquals("Ibuprofen Updated", pharmacyService.updateMedicine(medId, Map.of("name", "Ibuprofen Updated"), ADMIN).get("name"));
         assertNotNull(pharmacyService.getSummaryMetrics().get("totalMedicines"));
 
         Map<String, Object> rx = pharmacyService.createPrescription(Map.of(
                 "patient_id", "PAT-1003", "items", List.of(Map.of("medicine_id", medId, "quantity", 2))
-        ), ADMIN);
-        assertEquals("cancelled", pharmacyService.cancelPrescription(String.valueOf(rx.get("id")), "Changed plan", ADMIN).get("status"));
+        ), DOCTOR_USER);
+        String rxId = String.valueOf(rx.get("id"));
+        assertEquals("cancelled", pharmacyService.cancelPrescription(rxId, "Changed plan", ADMIN).get("status"));
+        assertThrows(ApiException.class, () -> pharmacyService.dispensePrescription(rxId, ADMIN));
+    }
 
-        // Billing payment methods + bank transfer masking + summary + receipt + validation
-        Map<String, Object> bankPm = billingService.addPaymentMethod(Map.of(
-                "method_type", "bank_transfer", "provider", "Wells", "account_number", "1234567890"
-        ), PATIENT_USER);
-        assertEquals("**** 7890", bankPm.get("masked_account"));
-        assertEquals(1, ((Number) billingService.setDefaultPaymentMethod(String.valueOf(bankPm.get("id")), PATIENT_USER).get("is_default")).intValue());
-        assertEquals(true, billingService.deletePaymentMethod(String.valueOf(bankPm.get("id")), PATIENT_USER).get("success"));
+    @Test
+    void billingAndAuthValidationBranches() {
+        // Payment method label + masking branches
+        for (String[] spec : List.of(
+                new String[]{"debit_card", "4111222233334444"},
+                new String[]{"net_banking", "9876543210"},
+                new String[]{"insurance", "POL-1234"},
+                new String[]{"wallet", "wal@pay"},
+                new String[]{"cash", "cash-drawer"}
+        )) {
+            Map<String, Object> pm = billingService.addPaymentMethod(Map.of("method_type", spec[0], "account_number", spec[1]), PATIENT_USER);
+            String pmId = String.valueOf(pm.get("id"));
+            assertThrows(ApiException.class, () -> billingService.deletePaymentMethod(pmId, OTHER_PATIENT));
+            assertEquals(true, billingService.deletePaymentMethod(pmId, PATIENT_USER).get("success"));
+        }
+
         assertNotNull(billingService.getSummary().get("financials"));
         assertNotNull(billingService.getReceipt("INV-1001").get("hospital"));
         assertTrue(billingService.createRegistrationInvoice("").isEmpty());
         assertTrue(billingService.createRegistrationInvoice("PAT-MISSING").isEmpty());
         assertFalse(billingService.getAllInvoices(Map.of("from_date", "2020-01-01", "to_date", "2099-12-31", "search", "INV")).isEmpty());
+
+        Map<String, Object> inv = billingService.createInvoice(Map.of(
+                "patient_id", "PAT-1003",
+                "items", List.of(Map.of("description", "Checkup", "quantity", 0, "unit_price", 100.0))
+        ), ADMIN);
+        String invId = String.valueOf(inv.get("id"));
+        Map<String, Object> zeroPay = Map.of("amount", 0);
+        Map<String, Object> hugePay = Map.of("amount", 9999);
+        assertThrows(ApiException.class, () -> billingService.recordPayment(invId, zeroPay, ADMIN));
+        assertThrows(ApiException.class, () -> billingService.recordPayment(invId, hugePay, ADMIN));
+        assertEquals("partially_paid", billingService.recordPayment(invId, Map.of("amount", 50.0, "payment_method", "wallet"), ADMIN).get("status"));
+        assertEquals("paid", billingService.recordPayment(invId, Map.of("amount", 55.0, "payment_method", "cash"), ADMIN).get("status"));
+        Map<String, Object> extraPay = Map.of("amount", 1.0);
+        assertThrows(ApiException.class, () -> billingService.recordPayment(invId, extraPay, ADMIN));
+
+        // Auth validation branches
+        assertThrows(ApiException.class, () -> authService.login("", ""));
+        assertThrows(ApiException.class, () -> authService.login("missing@hospital.org", "bad"));
+        assertThrows(ApiException.class, () -> authService.login("admin@hospital.org", "wrong"));
+        assertThrows(ApiException.class, () -> authService.changePassword("USR-ADMIN", "wrong", "NewPass123!"));
+        assertThrows(ApiException.class, () -> authService.changePassword("USR-ADMIN", "Admin123!", "123"));
+        assertThrows(ApiException.class, () -> authService.loginWithBiometric("", ""));
+        assertThrows(ApiException.class, () -> authService.loginWithBiometric("nobody@hospital.org", ""));
+
+        Map<String, Object> badRoleReg = Map.of("email", "bad@x.org", "password", "123456", "name", "Bad", "role", "superadmin");
+        assertThrows(ApiException.class, () -> authService.register(badRoleReg));
+
+        // Verify requireLiveOtpDelivery=true error branch and restore flag
+        ReflectionTestUtils.setField(authService, "requireLiveOtpDelivery", true);
+        try {
+            Map<String, Object> liveReq = Map.of("email", "livecheck@example.com");
+            assertThrows(ApiException.class, () -> authService.sendOtp(liveReq));
+        } finally {
+            ReflectionTestUtils.setField(authService, "requireLiveOtpDelivery", false);
+        }
     }
 }

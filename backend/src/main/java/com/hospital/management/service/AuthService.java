@@ -15,7 +15,8 @@ import java.util.Set;
 @Service
 public class AuthService {
 
-    private static final Set<String> ALLOWED_ROLES = Set.of("admin", "doctor", "staff", "patient", "accountant");
+    private static final String ROLE_PATIENT = "patient";
+    private static final Set<String> ALLOWED_ROLES = Set.of("admin", "doctor", "staff", ROLE_PATIENT, "accountant");
     private static final String SQL_USER_BY_EMAIL = "SELECT * FROM users WHERE LOWER(email) = LOWER(?)";
     private static final String SQL_USER_BY_ID = "SELECT * FROM users WHERE id = ?";
     private static final String LOCAL_IP = "127.0.0.1";
@@ -28,7 +29,6 @@ public class AuthService {
     private static final String KEY_IS_ACTIVE = "is_active";
     private static final String KEY_PASSWORD_HASH = "password_hash";
     private static final String PURPOSE_LOGIN = "login";
-    private static final String ROLE_PATIENT = "patient";
     private static final String OTP_LOCAL_DOMAIN = "@otp.hospital.local";
     private static final String USER_PREFIX = "User ";
     private static final String ERR_USER_NOT_FOUND = "User not found";

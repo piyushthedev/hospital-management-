@@ -72,7 +72,7 @@ public class StaffService {
         String phone = HelperUtil.str(data, KEY_PHONE, "");
         String now = HelperUtil.nowUtc();
         String userId = lookup.resolveOrCreateUser(
-                email, name, phone, "staff",
+                email, name, phone, MODULE_STAFF,
                 Boolean.TRUE.equals(data.get("create_user_account")),
                 HelperUtil.str(data, "initial_password", "Staff123!"),
                 now
