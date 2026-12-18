@@ -83,16 +83,17 @@ pipeline {
 
         stage('SonarQube Analysis') {
             when {
-                expression { return params.RUN_SONARQUBE }
+                expression { return params.RUN_SONARQUBE != false }
             }
             steps {
-                echo "Running SonarQube analysis against ${params.SONAR_HOST_URL}"
+                echo "Running SonarQube analysis against ${params.SONAR_HOST_URL ?: 'http://127.0.0.1:9000/sonar'}"
 
                 dir('backend') {
                     sh '''
                         set -eu
-                        if ! curl -fsS "${SONAR_HOST_URL}/api/system/status" >/dev/null 2>&1; then
-                            echo "SonarQube server not reachable at ${SONAR_HOST_URL}; skipping scan."
+                        SONAR_URL="${SONAR_HOST_URL:-http://127.0.0.1:9000/sonar}"
+                        if ! curl -fsS "${SONAR_URL}/api/system/status" >/dev/null 2>&1; then
+                            echo "SonarQube server not reachable at ${SONAR_URL}; skipping scan."
                             exit 0
                         fi
                         TOKEN_ARG=""
@@ -102,7 +103,7 @@ pipeline {
                         ./mvnw -B sonar:sonar \
                             -Dsonar.projectKey=hospital-management-system \
                             -Dsonar.projectName="Hospital Management System" \
-                            -Dsonar.host.url="${SONAR_HOST_URL}" \
+                            -Dsonar.host.url="${SONAR_URL}" \
                             ${TOKEN_ARG}
                     '''
                 }
@@ -159,12 +160,12 @@ pipeline {
                     sh '''
                         set -euo pipefail
                         TF_DIR="terraform/app"
-                        if [ "${CREATE_OCI_INFRA}" = "true" ]; then
+                        if [ "${CREATE_OCI_INFRA:-false}" = "true" ]; then
                             TF_DIR="terraform/oci"
                         fi
 
-                        export TF_VAR_deploy_host="${DEPLOY_HOST}"
-                        export TF_VAR_git_branch="${GIT_BRANCH}"
+                        export TF_VAR_deploy_host="${DEPLOY_HOST:-129.225.67.7}"
+                        export TF_VAR_git_branch="${GIT_BRANCH:-main}"
                         export TF_VAR_deploy_revision="${GIT_COMMIT:-manual}"
                         export TF_VAR_ssh_private_key_path="${OCI_SSH_KEY}"
 
