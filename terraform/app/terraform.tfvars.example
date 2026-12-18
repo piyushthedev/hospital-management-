@@ -1,0 +1,19 @@
+# Copy to terraform.tfvars (never commit real secrets)
+deploy_host          = "129.225.67.7"
+ssh_user             = "ubuntu"
+ssh_private_key_path = "~/Downloads/ssh-key-2026-11-16 (1).key"
+git_branch           = "main"
+
+db_password = "CHANGE_ME_DB_PASSWORD"
+jwt_secret  = "CHANGE_ME_STRONG_JWT_SECRET"
+
+# Optional Email & SMS OTP credentials
+smtp_host          = ""
+smtp_port          = 587
+smtp_user          = ""
+smtp_pass          = ""
+smtp_from          = ""
+twilio_account_sid = ""
+twilio_auth_token  = ""
+twilio_from_number = ""
+fast2sms_api_key   = ""

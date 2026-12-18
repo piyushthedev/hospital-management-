@@ -8,16 +8,44 @@ pipeline {
         buildDiscarder(logRotator(numToKeepStr: '10'))
     }
 
+    parameters {
+        booleanParam(
+            name: 'DEPLOY_WITH_TERRAFORM',
+            defaultValue: false,
+            description: 'Run Terraform plan and apply after all tests and builds succeed'
+        )
+        booleanParam(
+            name: 'CREATE_OCI_INFRA',
+            defaultValue: false,
+            description: 'Provision/reconcile OCI VCN & VM resources (false = app-only deploy to DEPLOY_HOST)'
+        )
+        string(
+            name: 'DEPLOY_HOST',
+            defaultValue: '129.225.67.7',
+            description: 'Target Oracle Cloud instance public IP for Terraform app deployment'
+        )
+        string(
+            name: 'GIT_BRANCH',
+            defaultValue: 'main',
+            description: 'Git branch for Terraform remote deployment'
+        )
+    }
+
     stages {
 
         stage('Check Environment') {
             steps {
-                echo 'Checking Java and Node.js versions'
+                echo 'Checking Java, Node.js, and Terraform versions'
 
                 sh '''
                     java -version
                     node --version
                     npm --version
+                    if command -v terraform >/dev/null 2>&1; then
+                        terraform version
+                    else
+                        echo "terraform CLI not installed on this agent (skipping apply unless provided)"
+                    fi
                 '''
             }
         }
@@ -43,6 +71,30 @@ pipeline {
             }
         }
 
+        stage('Terraform Validate') {
+            steps {
+                echo 'Validating Terraform infrastructure definitions'
+
+                dir('terraform') {
+                    sh '''
+                        if ! command -v terraform >/dev/null 2>&1; then
+                            echo "terraform CLI not found on agent; skipping validate stage"
+                            exit 0
+                        fi
+                        terraform fmt -check -recursive
+                        for dir in app oci; do
+                            echo "Validating terraform/${dir}..."
+                            (
+                                cd "$dir"
+                                terraform init -backend=false -input=false
+                                terraform validate
+                            )
+                        done
+                    '''
+                }
+            }
+        }
+
         stage('Archive Build') {
             steps {
                 echo 'Archiving Spring Boot JAR'
@@ -53,11 +105,44 @@ pipeline {
                 )
             }
         }
+
+        stage('Terraform Plan & Deploy') {
+            when {
+                expression { return params.DEPLOY_WITH_TERRAFORM }
+            }
+            steps {
+                echo "Deploying Hospital Management System via Terraform (CREATE_OCI_INFRA=${params.CREATE_OCI_INFRA})"
+
+                withCredentials([
+                    file(credentialsId: 'oci-ssh-private-key', variable: 'OCI_SSH_KEY'),
+                    string(credentialsId: 'hms-db-password', variable: 'TF_VAR_db_password'),
+                    string(credentialsId: 'hms-jwt-secret', variable: 'TF_VAR_jwt_secret')
+                ]) {
+                    sh '''
+                        set -euo pipefail
+                        TF_DIR="terraform/app"
+                        if [ "${CREATE_OCI_INFRA}" = "true" ]; then
+                            TF_DIR="terraform/oci"
+                        fi
+
+                        export TF_VAR_deploy_host="${DEPLOY_HOST}"
+                        export TF_VAR_git_branch="${GIT_BRANCH}"
+                        export TF_VAR_deploy_revision="${GIT_COMMIT:-manual}"
+                        export TF_VAR_ssh_private_key_path="${OCI_SSH_KEY}"
+
+                        cd "${TF_DIR}"
+                        terraform init -input=false
+                        terraform plan -input=false -out=tfplan
+                        terraform apply -input=false -auto-approve tfplan
+                    '''
+                }
+            }
+        }
     }
 
     post {
         success {
-            echo 'Hospital Management CI Pipeline completed successfully!'
+            echo 'Hospital Management CI/CD Pipeline completed successfully!'
         }
 
         failure {
