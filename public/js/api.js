@@ -27,8 +27,21 @@ class ApiClient {
     return !!this.token && !!this.user;
   }
 
+  getCsrfToken() {
+    const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+    return match ? decodeURIComponent(match[1]) : null;
+  }
+
+  async ensureCsrfToken() {
+    const existing = this.getCsrfToken();
+    if (existing) return existing;
+    await fetch(`${API_BASE}/health`, { credentials: 'same-origin' });
+    return this.getCsrfToken();
+  }
+
   async request(endpoint, options = {}) {
     const url = `${API_BASE}${endpoint}`;
+    const method = (options.method || 'GET').toUpperCase();
     const headers = {
       'Content-Type': 'application/json',
       ...(options.headers || {})
@@ -38,9 +51,18 @@ class ApiClient {
       headers['Authorization'] = `Bearer ${this.token}`;
     }
 
+    if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS' && !headers['X-XSRF-TOKEN']) {
+      const csrfToken = await this.ensureCsrfToken();
+      if (csrfToken) {
+        headers['X-XSRF-TOKEN'] = csrfToken;
+      }
+    }
+
     try {
       const response = await fetch(url, {
         ...options,
+        method,
+        credentials: 'same-origin',
         headers
       });
 

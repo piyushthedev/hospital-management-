@@ -18,6 +18,12 @@ public class AppointmentService {
     private static final Set<String> VALID_STATUSES = Set.of("scheduled", "confirmed", "in_progress", "completed", "cancelled", "no_show");
     private static final Pattern PAT_PATTERN = Pattern.compile("PAT-[A-Za-z0-9-]+");
     private static final Pattern DOC_PATTERN = Pattern.compile("DOC-[A-Za-z0-9-]+");
+    private static final String KEY_DOCTOR_ID = "doctor_id";
+    private static final String KEY_PATIENT_ID = "patient_id";
+    private static final String KEY_DEPT_ID = "department_id";
+    private static final String KEY_NOTES = "notes";
+    private static final String MODULE_APPOINTMENTS = "appointments";
+    private static final String NOT_FOUND_SUFFIX = "' not found";
 
     private final JdbcTemplate jdbc;
     private final AuditService audit;
@@ -33,26 +39,11 @@ public class AppointmentService {
         StringBuilder sql = new StringBuilder("SELECT * FROM appointments WHERE 1=1");
         List<Object> params = new ArrayList<>();
 
-        if (!HelperUtil.isBlank(filters.get("doctor_id"))) {
-            sql.append(" AND doctor_id = ?");
-            params.add(filters.get("doctor_id"));
-        }
-        if (!HelperUtil.isBlank(filters.get("patient_id"))) {
-            sql.append(" AND patient_id = ?");
-            params.add(filters.get("patient_id"));
-        }
-        if (!HelperUtil.isBlank(filters.get("department_id"))) {
-            sql.append(" AND department_id = ?");
-            params.add(filters.get("department_id"));
-        }
-        if (!HelperUtil.isBlank(filters.get("date"))) {
-            sql.append(" AND appointment_date = ?");
-            params.add(filters.get("date"));
-        }
-        if (!HelperUtil.isBlank(filters.get("status"))) {
-            sql.append(" AND status = ?");
-            params.add(filters.get("status"));
-        }
+        HelperUtil.addEq(sql, params, KEY_DOCTOR_ID, filters.get(KEY_DOCTOR_ID));
+        HelperUtil.addEq(sql, params, KEY_PATIENT_ID, filters.get(KEY_PATIENT_ID));
+        HelperUtil.addEq(sql, params, KEY_DEPT_ID, filters.get(KEY_DEPT_ID));
+        HelperUtil.addEq(sql, params, "appointment_date", filters.get("date"));
+        HelperUtil.addEq(sql, params, "status", filters.get("status"));
 
         sql.append(" ORDER BY appointment_date DESC, time_slot ASC");
         return jdbc.queryForList(sql.toString(), params.toArray());
@@ -60,32 +51,25 @@ public class AppointmentService {
 
     public Map<String, Object> getById(String id) {
         List<Map<String, Object>> list = jdbc.queryForList("SELECT * FROM appointments WHERE id = ?", id);
-        if (list.isEmpty()) throw new ApiException(404, "Appointment with ID '" + id + "' not found");
+        if (list.isEmpty()) throw new ApiException(404, "Appointment with ID '" + id + NOT_FOUND_SUFFIX);
         return list.get(0);
     }
 
     public Map<String, Object> create(Map<String, Object> data, AuthUser user) {
-        String patientInput = HelperUtil.str(data, "patient_id", "").trim();
-        String doctorInput = HelperUtil.str(data, "doctor_id", "").trim();
-        String appointmentDate = HelperUtil.str(data, "appointment_date", "").trim();
+        String patientInput = HelperUtil.str(data, KEY_PATIENT_ID, "").trim();
+        String doctorInput = HelperUtil.str(data, KEY_DOCTOR_ID, "").trim();
+        String appointmentDate = normalizeDate(HelperUtil.str(data, "appointment_date", "").trim());
         String timeSlot = HelperUtil.str(data, "time_slot", "").trim();
 
         if (HelperUtil.isBlank(patientInput) || HelperUtil.isBlank(doctorInput) || HelperUtil.isBlank(appointmentDate) || HelperUtil.isBlank(timeSlot)) {
             throw new ApiException("Patient, doctor, appointment date, and time slot are required");
         }
 
-        if (appointmentDate.contains("/")) {
-            String[] parts = appointmentDate.split("/");
-            if (parts.length == 3 && parts[2].length() == 4) {
-                appointmentDate = parts[2] + "-" + (parts[1].length() == 1 ? "0" + parts[1] : parts[1]) + "-" + (parts[0].length() == 1 ? "0" + parts[0] : parts[0]);
-            }
-        }
-
         Map<String, Object> patient = resolvePatient(patientInput);
-        if (patient == null) throw new ApiException(404, "Patient '" + patientInput + "' not found");
+        if (patient.isEmpty()) throw new ApiException(404, "Patient '" + patientInput + NOT_FOUND_SUFFIX);
 
         Map<String, Object> doctor = resolveDoctor(doctorInput);
-        if (doctor == null) throw new ApiException(404, "Doctor '" + doctorInput + "' not found");
+        if (doctor.isEmpty()) throw new ApiException(404, "Doctor '" + doctorInput + NOT_FOUND_SUFFIX);
 
         String docId = String.valueOf(doctor.get("id"));
         List<Map<String, Object>> conflict = jdbc.queryForList("""
@@ -99,7 +83,7 @@ public class AppointmentService {
         String aptId = HelperUtil.generateId("APT");
         String reason = HelperUtil.str(data, "reason", "Routine Consultation");
         String type = HelperUtil.str(data, "type", "general_checkup");
-        String notes = HelperUtil.str(data, "notes", "");
+        String notes = HelperUtil.str(data, KEY_NOTES, "");
         String now = HelperUtil.nowUtc();
 
         jdbc.update("""
@@ -110,11 +94,11 @@ public class AppointmentService {
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?)
                 """,
                 aptId, patient.get("id"), patient.get("name"), docId, doctor.get("name"),
-                doctor.get("department_id"), doctor.get("department_name"),
+                doctor.get(KEY_DEPT_ID), doctor.get("department_name"),
                 appointmentDate, timeSlot, reason, type, notes, now, now
         );
 
-        audit.log(user, "APPOINTMENT_BOOKED", "appointments",
+        audit.log(user, "APPOINTMENT_BOOKED", MODULE_APPOINTMENTS,
                 "Appointment booked for " + patient.get("name") + " with " + doctor.get("name") + " on " + appointmentDate + " (" + timeSlot + ")");
 
         return getById(aptId);
@@ -125,7 +109,7 @@ public class AppointmentService {
             throw new ApiException("Invalid status: " + status + ". Must be one of: " + String.join(", ", VALID_STATUSES));
         }
         Map<String, Object> apt = getById(id);
-        String notes = HelperUtil.str(extras, "notes", "");
+        String notes = HelperUtil.str(extras, KEY_NOTES, "");
         String rxNotes = HelperUtil.str(extras, "prescription_notes", "");
 
         jdbc.update("""
@@ -137,14 +121,14 @@ public class AppointmentService {
                 WHERE id = ?
                 """, status, notes, notes, rxNotes, rxNotes, HelperUtil.nowUtc(), id);
 
-        audit.log(user, "APPOINTMENT_STATUS_CHANGED", "appointments", "Appointment " + id + " status updated to " + status);
+        audit.log(user, "APPOINTMENT_STATUS_CHANGED", MODULE_APPOINTMENTS, "Appointment " + id + " status updated to " + status);
 
         if ("completed".equals(status)) {
             billingService.createAppointmentCompletionInvoice(
                     id,
-                    String.valueOf(apt.get("patient_id")),
+                    String.valueOf(apt.get(KEY_PATIENT_ID)),
                     String.valueOf(apt.get("patient_name")),
-                    String.valueOf(apt.get("doctor_id")),
+                    String.valueOf(apt.get(KEY_DOCTOR_ID)),
                     String.valueOf(apt.get("doctor_name"))
             );
         }
@@ -162,7 +146,7 @@ public class AppointmentService {
         List<Map<String, Object>> conflict = jdbc.queryForList("""
                 SELECT id FROM appointments
                 WHERE doctor_id = ? AND appointment_date = ? AND time_slot = ? AND id != ? AND status NOT IN ('cancelled', 'no_show')
-                """, apt.get("doctor_id"), newDate, newSlot, id);
+                """, apt.get(KEY_DOCTOR_ID), newDate, newSlot, id);
         if (!conflict.isEmpty()) {
             throw new ApiException("Doctor already has a booking for " + newSlot + " on " + newDate);
         }
@@ -170,13 +154,26 @@ public class AppointmentService {
         jdbc.update("UPDATE appointments SET appointment_date = ?, time_slot = ?, status = 'scheduled', updated_at = ? WHERE id = ?",
                 newDate, newSlot, HelperUtil.nowUtc(), id);
 
-        audit.log(user, "APPOINTMENT_RESCHEDULED", "appointments", "Appointment " + id + " rescheduled to " + newDate + " at " + newSlot);
+        audit.log(user, "APPOINTMENT_RESCHEDULED", MODULE_APPOINTMENTS, "Appointment " + id + " rescheduled to " + newDate + " at " + newSlot);
         return getById(id);
     }
 
     public Map<String, Object> cancel(String id, String reason, AuthUser user) {
         String note = !HelperUtil.isBlank(reason) ? "Cancellation reason: " + reason : "";
-        return updateStatus(id, "cancelled", Map.of("notes", note), user);
+        return updateStatus(id, "cancelled", Map.of(KEY_NOTES, note), user);
+    }
+
+    private static String normalizeDate(String appointmentDate) {
+        if (!appointmentDate.contains("/")) {
+            return appointmentDate;
+        }
+        String[] parts = appointmentDate.split("/");
+        if (parts.length == 3 && parts[2].length() == 4) {
+            String month = parts[1].length() == 1 ? "0" + parts[1] : parts[1];
+            String day = parts[0].length() == 1 ? "0" + parts[0] : parts[0];
+            return parts[2] + "-" + month + "-" + day;
+        }
+        return appointmentDate;
     }
 
     private Map<String, Object> resolvePatient(String input) {
@@ -190,7 +187,7 @@ public class AppointmentService {
         }
 
         list = jdbc.queryForList("SELECT id, name FROM patients WHERE LOWER(name) = LOWER(?)", input);
-        return list.isEmpty() ? null : list.get(0);
+        return list.isEmpty() ? Map.of() : list.get(0);
     }
 
     private Map<String, Object> resolveDoctor(String input) {
@@ -208,6 +205,6 @@ public class AppointmentService {
 
         String clean = input.split("-")[0].trim();
         list = jdbc.queryForList("SELECT id, name, department_id, department_name, consultation_fee FROM doctors WHERE LOWER(name) LIKE LOWER(?)", "%" + clean + "%");
-        return list.isEmpty() ? null : list.get(0);
+        return list.isEmpty() ? Map.of() : list.get(0);
     }
 }

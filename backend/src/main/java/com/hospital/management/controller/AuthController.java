@@ -8,12 +8,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
+
+    private static final String KEY_EMAIL = "email";
 
     private final AuthService authService;
 
@@ -23,33 +24,35 @@ public class AuthController {
 
     @PostMapping("/login")
     public Map<String, Object> login(@RequestBody Map<String, Object> body) {
-        Map<String, Object> res = new LinkedHashMap<>();
-        res.put("success", true);
-        res.put("message", "Logged in successfully");
-        res.putAll(authService.login(HelperUtil.str(body, "email", ""), HelperUtil.str(body, "password", "")));
-        return res;
+        return ApiResponseUtil.okMerged(
+                "Logged in successfully",
+                authService.login(HelperUtil.str(body, KEY_EMAIL, ""), HelperUtil.str(body, "password", ""))
+        );
     }
 
     @PostMapping("/register")
     public ResponseEntity<Map<String, Object>> register(@RequestBody Map<String, Object> body) {
-        Map<String, Object> res = new LinkedHashMap<>();
-        res.put("success", true);
-        res.put("message", "Account registered successfully");
-        res.putAll(authService.register(body));
-        return ResponseEntity.status(201).body(res);
+        return ResponseEntity.status(201).body(ApiResponseUtil.okMerged(
+                "Account registered successfully",
+                authService.register(body)
+        ));
     }
 
     @GetMapping("/me")
     public Map<String, Object> getMe(HttpServletRequest req) {
         AuthUser user = AuthUser.fromRequest(req);
         if (user == null) throw new ApiException(401, "Unauthorized");
-        return Map.of("success", true, "user", authService.getUserById(user.id()));
+        return Map.of(ApiResponseUtil.KEY_SUCCESS, true, "user", authService.getUserById(user.id()));
     }
 
     @PutMapping("/profile")
     public Map<String, Object> updateProfile(HttpServletRequest req, @RequestBody Map<String, Object> body) {
         AuthUser user = AuthUser.fromRequest(req);
-        return Map.of("success", true, "message", "Profile updated successfully", "user", authService.updateProfile(user.id(), body));
+        return Map.of(
+                ApiResponseUtil.KEY_SUCCESS, true,
+                ApiResponseUtil.KEY_MESSAGE, "Profile updated successfully",
+                "user", authService.updateProfile(user.id(), body)
+        );
     }
 
     @PostMapping("/change-password")
@@ -65,27 +68,21 @@ public class AuthController {
 
     @PostMapping("/otp/verify")
     public Map<String, Object> verifyOtp(@RequestBody Map<String, Object> body) {
-        Map<String, Object> res = new LinkedHashMap<>();
-        res.put("success", true);
-        res.putAll(authService.verifyOtp(body));
-        return res;
+        return ApiResponseUtil.okMerged(null, authService.verifyOtp(body));
     }
 
     @PostMapping("/biometric/challenge")
     public Map<String, Object> biometricChallenge(@RequestBody(required = false) Map<String, Object> body) {
-        Map<String, Object> res = new LinkedHashMap<>();
-        res.put("success", true);
-        res.putAll(authService.getBiometricChallenge(body != null ? HelperUtil.str(body, "email", "") : ""));
-        return res;
+        String email = body != null ? HelperUtil.str(body, KEY_EMAIL, "") : "";
+        return ApiResponseUtil.okMerged(null, authService.getBiometricChallenge(email));
     }
 
     @PostMapping("/biometric/login")
     public Map<String, Object> loginWithBiometric(@RequestBody Map<String, Object> body) {
-        Map<String, Object> res = new LinkedHashMap<>();
-        res.put("success", true);
-        res.put("message", "Authenticated with Fingerprint / Touch ID successfully");
-        res.putAll(authService.loginWithBiometric(HelperUtil.str(body, "email", ""), HelperUtil.str(body, "credentialId", "touch-id-default")));
-        return res;
+        return ApiResponseUtil.okMerged(
+                "Authenticated with Fingerprint / Touch ID successfully",
+                authService.loginWithBiometric(HelperUtil.str(body, KEY_EMAIL, ""), HelperUtil.str(body, "credentialId", "touch-id-default"))
+        );
     }
 
     @PostMapping("/biometric/register")

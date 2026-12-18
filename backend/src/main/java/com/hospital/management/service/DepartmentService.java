@@ -12,12 +12,26 @@ import java.util.Map;
 @Service
 public class DepartmentService {
 
+    private static final String SQL_DEPT_BY_ID = "SELECT * FROM departments WHERE id = ?";
+    private static final String DEPT_ID_PREFIX = "Department with ID '";
+    private static final String DEPT_QUOTED_PREFIX = "Department '";
+    private static final String NOT_FOUND_SUFFIX = "' not found";
+    private static final String KEY_HEAD_DOCTOR_ID = "head_doctor_id";
+    private static final String KEY_DESCRIPTION = "description";
+    private static final String KEY_FLOOR = "floor";
+    private static final String KEY_PHONE_EXT = "phone_extension";
+    private static final String KEY_CAPACITY = "capacity";
+    private static final String KEY_STATUS = "status";
+    private static final String MODULE_DEPTS = "departments";
+
     private final JdbcTemplate jdbc;
     private final AuditService audit;
+    private final EntityLookupService lookup;
 
-    public DepartmentService(JdbcTemplate jdbc, AuditService audit) {
+    public DepartmentService(JdbcTemplate jdbc, AuditService audit, EntityLookupService lookup) {
         this.jdbc = jdbc;
         this.audit = audit;
+        this.lookup = lookup;
     }
 
     public List<Map<String, Object>> getAll() {
@@ -34,10 +48,7 @@ public class DepartmentService {
     }
 
     public Map<String, Object> getById(String id) {
-        List<Map<String, Object>> list = jdbc.queryForList("SELECT * FROM departments WHERE id = ?", id);
-        if (list.isEmpty()) throw new ApiException(404, "Department with ID '" + id + "' not found");
-
-        Map<String, Object> dept = new LinkedHashMap<>(list.get(0));
+        Map<String, Object> dept = new LinkedHashMap<>(requireDepartment(id));
         dept.put("doctors", jdbc.queryForList("SELECT id, name, specialization, consultation_fee, availability_status FROM doctors WHERE department_id = ?", id));
         dept.put("staff", jdbc.queryForList("SELECT id, name, role, shift, status FROM staff WHERE department_id = ?", id));
         dept.put("beds", jdbc.queryForList("SELECT id, room_number, bed_number, ward_type, status, current_patient_name FROM beds WHERE department_id = ?", id));
@@ -54,12 +65,8 @@ public class DepartmentService {
         List<Map<String, Object>> existing = jdbc.queryForList("SELECT id FROM departments WHERE LOWER(code) = LOWER(?)", code);
         if (!existing.isEmpty()) throw new ApiException("Department code '" + code + "' is already in use");
 
-        String headDoctorId = HelperUtil.strOrNull(data, "head_doctor_id");
-        String headDoctorName = null;
-        if (!HelperUtil.isBlank(headDoctorId)) {
-            List<Map<String, Object>> docs = jdbc.queryForList("SELECT name FROM doctors WHERE id = ?", headDoctorId);
-            if (!docs.isEmpty()) headDoctorName = String.valueOf(docs.get(0).get("name"));
-        }
+        String headDoctorId = HelperUtil.strOrNull(data, KEY_HEAD_DOCTOR_ID);
+        String headDoctorName = HelperUtil.isBlank(headDoctorId) ? null : lookup.resolveDoctor(null, headDoctorId, null)[1];
 
         String id = HelperUtil.generateId("DEP");
         jdbc.update("""
@@ -67,34 +74,29 @@ public class DepartmentService {
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
                 """,
                 id, name, code.toUpperCase(),
-                HelperUtil.str(data, "description", ""),
+                HelperUtil.str(data, KEY_DESCRIPTION, ""),
                 headDoctorId, headDoctorName,
-                HelperUtil.str(data, "floor", ""),
-                HelperUtil.str(data, "phone_extension", ""),
-                HelperUtil.toInt(data.get("capacity"), 20),
+                HelperUtil.str(data, KEY_FLOOR, ""),
+                HelperUtil.str(data, KEY_PHONE_EXT, ""),
+                HelperUtil.toInt(data.get(KEY_CAPACITY), 20),
                 HelperUtil.nowUtc()
         );
 
-        audit.log(user, "DEPARTMENT_CREATED", "departments", "Department '" + name + "' (" + code + ") created");
+        audit.log(user, "DEPARTMENT_CREATED", MODULE_DEPTS, DEPT_QUOTED_PREFIX + name + "' (" + code + ") created");
         return getById(id);
     }
 
     public Map<String, Object> update(String id, Map<String, Object> data, AuthUser user) {
-        List<Map<String, Object>> list = jdbc.queryForList("SELECT * FROM departments WHERE id = ?", id);
-        if (list.isEmpty()) throw new ApiException(404, "Department with ID '" + id + "' not found");
-        Map<String, Object> existing = list.get(0);
+        Map<String, Object> existing = requireDepartment(id);
 
-        String name = data.containsKey("name") ? String.valueOf(data.get("name")) : String.valueOf(existing.get("name"));
-        String headDoctorId = data.containsKey("head_doctor_id") ? HelperUtil.strOrNull(data, "head_doctor_id") : HelperUtil.strOrNull(existing, "head_doctor_id");
+        String name = String.valueOf(HelperUtil.valOr(data, existing, "name"));
+        String headDoctorId = data.containsKey(KEY_HEAD_DOCTOR_ID)
+                ? HelperUtil.strOrNull(data, KEY_HEAD_DOCTOR_ID)
+                : HelperUtil.strOrNull(existing, KEY_HEAD_DOCTOR_ID);
         String headDoctorName = HelperUtil.strOrNull(existing, "head_doctor_name");
 
-        if (data.containsKey("head_doctor_id")) {
-            if (HelperUtil.isBlank(headDoctorId)) {
-                headDoctorName = null;
-            } else {
-                List<Map<String, Object>> docs = jdbc.queryForList("SELECT name FROM doctors WHERE id = ?", headDoctorId);
-                if (!docs.isEmpty()) headDoctorName = String.valueOf(docs.get(0).get("name"));
-            }
+        if (data.containsKey(KEY_HEAD_DOCTOR_ID)) {
+            headDoctorName = HelperUtil.isBlank(headDoctorId) ? null : lookup.resolveDoctor(null, headDoctorId, null)[1];
         }
 
         jdbc.update("""
@@ -103,30 +105,33 @@ public class DepartmentService {
                 WHERE id = ?
                 """,
                 name,
-                data.containsKey("description") ? data.get("description") : existing.get("description"),
-                data.containsKey("floor") ? data.get("floor") : existing.get("floor"),
-                data.containsKey("phone_extension") ? data.get("phone_extension") : existing.get("phone_extension"),
-                data.containsKey("capacity") ? HelperUtil.toInt(data.get("capacity"), 20) : HelperUtil.toInt(existing.get("capacity"), 20),
-                data.containsKey("status") ? data.get("status") : existing.get("status"),
+                HelperUtil.valOr(data, existing, KEY_DESCRIPTION),
+                HelperUtil.valOr(data, existing, KEY_FLOOR),
+                HelperUtil.valOr(data, existing, KEY_PHONE_EXT),
+                HelperUtil.toInt(HelperUtil.valOr(data, existing, KEY_CAPACITY), 20),
+                HelperUtil.valOr(data, existing, KEY_STATUS),
                 headDoctorId, headDoctorName, id
         );
 
-        audit.log(user, "DEPARTMENT_UPDATED", "departments", "Department '" + name + "' (" + id + ") updated");
+        audit.log(user, "DEPARTMENT_UPDATED", MODULE_DEPTS, DEPT_QUOTED_PREFIX + name + "' (" + id + ") updated");
         return getById(id);
     }
 
     public Map<String, Object> delete(String id, AuthUser user) {
-        List<Map<String, Object>> list = jdbc.queryForList("SELECT * FROM departments WHERE id = ?", id);
-        if (list.isEmpty()) throw new ApiException(404, "Department with ID '" + id + "' not found");
-        String name = String.valueOf(list.get(0).get("name"));
-
+        String name = String.valueOf(requireDepartment(id).get("name"));
         Long docCount = jdbc.queryForObject("SELECT COUNT(*) FROM doctors WHERE department_id = ?", Long.class, id);
         if (docCount != null && docCount > 0) {
             throw new ApiException("Cannot delete department with " + docCount + " assigned doctor(s). Reassign them first.");
         }
 
         jdbc.update("DELETE FROM departments WHERE id = ?", id);
-        audit.log(user, "DEPARTMENT_DELETED", "departments", "Department '" + name + "' (" + id + ") deleted");
-        return Map.of("success", true, "message", "Department '" + name + "' deleted successfully");
+        audit.log(user, "DEPARTMENT_DELETED", MODULE_DEPTS, DEPT_QUOTED_PREFIX + name + "' (" + id + ") deleted");
+        return Map.of("success", true, "message", DEPT_QUOTED_PREFIX + name + "' deleted successfully");
+    }
+
+    private Map<String, Object> requireDepartment(String id) {
+        List<Map<String, Object>> list = jdbc.queryForList(SQL_DEPT_BY_ID, id);
+        if (list.isEmpty()) throw new ApiException(404, DEPT_ID_PREFIX + id + NOT_FOUND_SUFFIX);
+        return list.get(0);
     }
 }

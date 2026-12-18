@@ -42,7 +42,7 @@ public final class ScryptUtil {
         if (parts.length != 2) return false;
         String salt = parts[0];
         byte[] expected = fromHex(parts[1]);
-        if (expected == null) return false;
+        if (expected.length == 0) return false;
 
         byte[] derived = scrypt(
                 password.getBytes(StandardCharsets.UTF_8),
@@ -88,7 +88,7 @@ public final class ScryptUtil {
         System.arraycopy(by, bi + (2 * r - 1) * 64, x, 0, 64);
         for (int i = 0; i < 2 * r; i++) {
             blockxor(by, bi + i * 64, x, 0, 64);
-            salsa20_8(x);
+            salsa20Eight(x);
             System.arraycopy(x, 0, by, yi + i * 64, 64);
         }
         for (int i = 0; i < r; i++) {
@@ -111,7 +111,7 @@ public final class ScryptUtil {
         }
     }
 
-    private static void salsa20_8(byte[] b) {
+    private static void salsa20Eight(byte[] b) {
         int[] b32 = new int[16];
         int[] x = new int[16];
         for (int i = 0; i < 16; i++) {
@@ -195,12 +195,12 @@ public final class ScryptUtil {
     }
 
     private static byte[] fromHex(String hex) {
-        if (hex.length() % 2 != 0) return null;
+        if (hex.length() % 2 != 0) return new byte[0];
         byte[] out = new byte[hex.length() / 2];
         for (int i = 0; i < out.length; i++) {
             int hi = Character.digit(hex.charAt(2 * i), 16);
             int lo = Character.digit(hex.charAt(2 * i + 1), 16);
-            if (hi == -1 || lo == -1) return null;
+            if (hi == -1 || lo == -1) return new byte[0];
             out[i] = (byte) ((hi << 4) | lo);
         }
         return out;

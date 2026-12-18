@@ -4,6 +4,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -98,5 +99,36 @@ public final class HelperUtil {
 
     public static boolean isBlank(String s) {
         return s == null || s.trim().isEmpty();
+    }
+
+    public static Object valOr(Map<String, Object> data, Map<String, Object> existing, String key) {
+        return data.containsKey(key) ? data.get(key) : existing.get(key);
+    }
+
+    public static double round2(double value) {
+        return Math.round(value * 100.0) / 100.0;
+    }
+
+    public static void addEq(StringBuilder sql, List<Object> params, String column, String value) {
+        if (!isBlank(value)) {
+            sql.append(" AND ").append(column).append(" = ?");
+            params.add(value);
+        }
+    }
+
+    public static void addSearch(StringBuilder sql, List<Object> params, String term, String... columns) {
+        if (isBlank(term) || columns.length == 0) {
+            return;
+        }
+        sql.append(" AND (");
+        String pattern = "%" + term + "%";
+        for (int i = 0; i < columns.length; i++) {
+            if (i > 0) {
+                sql.append(" OR ");
+            }
+            sql.append("LOWER(COALESCE(").append(columns[i]).append(",'')) LIKE LOWER(?)");
+            params.add(pattern);
+        }
+        sql.append(")");
     }
 }

@@ -2,7 +2,6 @@ package com.hospital.management.service;
 
 import com.hospital.management.security.ApiException;
 import com.hospital.management.security.AuthUser;
-import com.hospital.management.security.ScryptUtil;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -22,32 +21,39 @@ public class DoctorService {
             "11:00 AM - 11:30 AM", "11:30 AM - 12:00 PM", "02:00 PM - 02:30 PM", "02:30 PM - 03:00 PM",
             "03:00 PM - 03:30 PM", "03:30 PM - 04:00 PM", "04:00 PM - 04:30 PM"
     );
+    private static final String KEY_DEPT_ID = "department_id";
+    private static final String KEY_AVAIL = "availability_status";
+    private static final String KEY_EMAIL = "email";
+    private static final String KEY_SPEC = "specialization";
+    private static final String KEY_PHONE = "phone";
+    private static final String KEY_QUAL = "qualification";
+    private static final String KEY_EXP = "experience_years";
+    private static final String KEY_FEE = "consultation_fee";
+    private static final String KEY_SCHEDULE_DAYS = "schedule_days";
+    private static final String KEY_SHIFT_HOURS = "shift_hours";
+    private static final String KEY_ROOM = "room_number";
+    private static final String MODULE_DOCTORS = "doctors";
+    private static final String DOC_PREFIX = "Doctor ";
+    private static final String DOC_ID_PREFIX = "Doctor with ID '";
+    private static final String NOT_FOUND_SUFFIX = "' not found";
 
     private final JdbcTemplate jdbc;
     private final AuditService audit;
+    private final EntityLookupService lookup;
 
-    public DoctorService(JdbcTemplate jdbc, AuditService audit) {
+    public DoctorService(JdbcTemplate jdbc, AuditService audit, EntityLookupService lookup) {
         this.jdbc = jdbc;
         this.audit = audit;
+        this.lookup = lookup;
     }
 
     public List<Map<String, Object>> getAll(Map<String, String> filters) {
         StringBuilder sql = new StringBuilder("SELECT * FROM doctors WHERE 1=1");
         List<Object> params = new ArrayList<>();
 
-        if (!HelperUtil.isBlank(filters.get("department_id"))) {
-            sql.append(" AND department_id = ?");
-            params.add(filters.get("department_id"));
-        }
-        if (!HelperUtil.isBlank(filters.get("availability_status"))) {
-            sql.append(" AND availability_status = ?");
-            params.add(filters.get("availability_status"));
-        }
-        if (!HelperUtil.isBlank(filters.get("search"))) {
-            sql.append(" AND (LOWER(name) LIKE LOWER(?) OR LOWER(specialization) LIKE LOWER(?) OR LOWER(COALESCE(qualification,'')) LIKE LOWER(?))");
-            String term = "%" + filters.get("search") + "%";
-            params.add(term); params.add(term); params.add(term);
-        }
+        HelperUtil.addEq(sql, params, KEY_DEPT_ID, filters.get(KEY_DEPT_ID));
+        HelperUtil.addEq(sql, params, KEY_AVAIL, filters.get(KEY_AVAIL));
+        HelperUtil.addSearch(sql, params, filters.get("search"), "name", KEY_SPEC, KEY_QUAL);
 
         sql.append(" ORDER BY name ASC");
         return jdbc.queryForList(sql.toString(), params.toArray());
@@ -55,7 +61,7 @@ public class DoctorService {
 
     public Map<String, Object> getById(String id) {
         List<Map<String, Object>> list = jdbc.queryForList("SELECT * FROM doctors WHERE id = ?", id);
-        if (list.isEmpty()) throw new ApiException(404, "Doctor with ID '" + id + "' not found");
+        if (list.isEmpty()) throw new ApiException(404, DOC_ID_PREFIX + id + NOT_FOUND_SUFFIX);
 
         Map<String, Object> doctor = new LinkedHashMap<>(list.get(0));
         List<Map<String, Object>> appointments = jdbc.queryForList("""
@@ -72,36 +78,27 @@ public class DoctorService {
 
     public Map<String, Object> create(Map<String, Object> data, AuthUser user) {
         String name = HelperUtil.str(data, "name", "").trim();
-        String email = HelperUtil.str(data, "email", "").trim();
-        String deptId = HelperUtil.str(data, "department_id", "").trim();
-        String spec = HelperUtil.str(data, "specialization", "").trim();
+        String email = HelperUtil.str(data, KEY_EMAIL, "").trim();
+        String deptId = HelperUtil.str(data, KEY_DEPT_ID, "").trim();
+        String spec = HelperUtil.str(data, KEY_SPEC, "").trim();
         String lic = HelperUtil.str(data, "license_number", "").trim();
 
         if (HelperUtil.isBlank(name) || HelperUtil.isBlank(email) || HelperUtil.isBlank(deptId) || HelperUtil.isBlank(spec) || HelperUtil.isBlank(lic)) {
             throw new ApiException("Name, email, department, specialization, and license number are required");
         }
 
-        List<Map<String, Object>> depts = jdbc.queryForList("SELECT name FROM departments WHERE id = ?", deptId);
-        if (depts.isEmpty()) throw new ApiException(404, "Department '" + deptId + "' not found");
-        String deptName = String.valueOf(depts.get(0).get("name"));
-
+        String deptName = lookup.resolveDepartmentName(deptId, true);
         List<Map<String, Object>> existingLic = jdbc.queryForList("SELECT id FROM doctors WHERE license_number = ?", lic);
         if (!existingLic.isEmpty()) throw new ApiException("Doctor with license number '" + lic + "' already registered");
 
-        String phone = HelperUtil.str(data, "phone", "");
+        String phone = HelperUtil.str(data, KEY_PHONE, "");
         String now = HelperUtil.nowUtc();
-        String userId = null;
-        List<Map<String, Object>> existingUsers = jdbc.queryForList("SELECT id FROM users WHERE LOWER(email) = LOWER(?)", email);
-        if (!existingUsers.isEmpty()) {
-            userId = String.valueOf(existingUsers.get(0).get("id"));
-        } else if (Boolean.TRUE.equals(data.get("create_user_account"))) {
-            userId = HelperUtil.generateId("USR");
-            String initPass = HelperUtil.str(data, "initial_password", "Doctor123!");
-            jdbc.update("""
-                    INSERT INTO users (id, email, password_hash, name, role, phone, is_active, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, 'doctor', ?, 1, ?, ?)
-                    """, userId, email, ScryptUtil.hashPassword(initPass), name, phone, now, now);
-        }
+        String userId = lookup.resolveOrCreateUser(
+                email, name, phone, "doctor",
+                Boolean.TRUE.equals(data.get("create_user_account")),
+                HelperUtil.str(data, "initial_password", "Doctor123!"),
+                now
+        );
 
         String doctorId = HelperUtil.generateId("DOC");
         jdbc.update("""
@@ -112,34 +109,34 @@ public class DoctorService {
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'available', ?, ?, ?, ?)
                 """,
                 doctorId, userId, name, email, phone, deptId, deptName, spec, lic,
-                HelperUtil.str(data, "qualification", ""),
-                HelperUtil.toInt(data.get("experience_years"), 0),
-                HelperUtil.toDouble(data.get("consultation_fee"), 50.0),
-                HelperUtil.str(data, "schedule_days", "Mon,Tue,Wed,Thu,Fri"),
-                HelperUtil.str(data, "shift_hours", "09:00 - 17:00"),
-                HelperUtil.str(data, "room_number", ""),
+                HelperUtil.str(data, KEY_QUAL, ""),
+                HelperUtil.toInt(data.get(KEY_EXP), 0),
+                HelperUtil.toDouble(data.get(KEY_FEE), 50.0),
+                HelperUtil.str(data, KEY_SCHEDULE_DAYS, "Mon,Tue,Wed,Thu,Fri"),
+                HelperUtil.str(data, KEY_SHIFT_HOURS, "09:00 - 17:00"),
+                HelperUtil.str(data, KEY_ROOM, ""),
                 now
         );
 
-        audit.log(user, "DOCTOR_REGISTERED", "doctors", "Doctor " + name + " (" + doctorId + ") added to " + deptName);
+        audit.log(user, "DOCTOR_REGISTERED", MODULE_DOCTORS, DOC_PREFIX + name + " (" + doctorId + ") added to " + deptName);
         return getById(doctorId);
     }
 
     public Map<String, Object> update(String id, Map<String, Object> data, AuthUser user) {
         List<Map<String, Object>> list = jdbc.queryForList("SELECT * FROM doctors WHERE id = ?", id);
-        if (list.isEmpty()) throw new ApiException(404, "Doctor with ID '" + id + "' not found");
+        if (list.isEmpty()) throw new ApiException(404, DOC_ID_PREFIX + id + NOT_FOUND_SUFFIX);
         Map<String, Object> existing = list.get(0);
 
-        String deptId = data.containsKey("department_id") && data.get("department_id") != null
-                ? String.valueOf(data.get("department_id")) : String.valueOf(existing.get("department_id"));
+        String deptId = resolveUpdatedDeptId(data, existing);
         String deptName = HelperUtil.str(existing, "department_name", "");
-        if (!deptId.equals(existing.get("department_id"))) {
-            List<Map<String, Object>> depts = jdbc.queryForList("SELECT name FROM departments WHERE id = ?", deptId);
-            if (depts.isEmpty()) throw new ApiException(404, "Department '" + deptId + "' not found");
-            deptName = String.valueOf(depts.get(0).get("name"));
+        if (!deptId.equals(existing.get(KEY_DEPT_ID))) {
+            deptName = lookup.resolveDepartmentName(deptId, true);
         }
 
-        String name = data.containsKey("name") ? String.valueOf(data.get("name")) : String.valueOf(existing.get("name"));
+        String name = String.valueOf(HelperUtil.valOr(data, existing, "name"));
+        int experienceYears = HelperUtil.toInt(HelperUtil.valOr(data, existing, KEY_EXP), 0);
+        double consultationFee = HelperUtil.toDouble(HelperUtil.valOr(data, existing, KEY_FEE), 50.0);
+
         jdbc.update("""
                 UPDATE doctors SET
                   name = ?, email = ?, phone = ?, department_id = ?, department_name = ?,
@@ -149,21 +146,20 @@ public class DoctorService {
                 WHERE id = ?
                 """,
                 name,
-                data.containsKey("email") ? data.get("email") : existing.get("email"),
-                data.containsKey("phone") ? data.get("phone") : existing.get("phone"),
+                HelperUtil.valOr(data, existing, KEY_EMAIL),
+                HelperUtil.valOr(data, existing, KEY_PHONE),
                 deptId, deptName,
-                data.containsKey("specialization") ? data.get("specialization") : existing.get("specialization"),
-                data.containsKey("qualification") ? data.get("qualification") : existing.get("qualification"),
-                data.containsKey("experience_years") ? HelperUtil.toInt(data.get("experience_years"), 0) : HelperUtil.toInt(existing.get("experience_years"), 0),
-                data.containsKey("consultation_fee") ? HelperUtil.toDouble(data.get("consultation_fee"), 50.0) : HelperUtil.toDouble(existing.get("consultation_fee"), 50.0),
-                data.containsKey("availability_status") ? data.get("availability_status") : existing.get("availability_status"),
-                data.containsKey("schedule_days") ? data.get("schedule_days") : existing.get("schedule_days"),
-                data.containsKey("shift_hours") ? data.get("shift_hours") : existing.get("shift_hours"),
-                data.containsKey("room_number") ? data.get("room_number") : existing.get("room_number"),
+                HelperUtil.valOr(data, existing, KEY_SPEC),
+                HelperUtil.valOr(data, existing, KEY_QUAL),
+                experienceYears, consultationFee,
+                HelperUtil.valOr(data, existing, KEY_AVAIL),
+                HelperUtil.valOr(data, existing, KEY_SCHEDULE_DAYS),
+                HelperUtil.valOr(data, existing, KEY_SHIFT_HOURS),
+                HelperUtil.valOr(data, existing, KEY_ROOM),
                 id
         );
 
-        audit.log(user, "DOCTOR_UPDATED", "doctors", "Doctor " + name + " (" + id + ") profile updated");
+        audit.log(user, "DOCTOR_UPDATED", MODULE_DOCTORS, DOC_PREFIX + name + " (" + id + ") profile updated");
         return getById(id);
     }
 
@@ -172,16 +168,16 @@ public class DoctorService {
             throw new ApiException("Invalid status: " + status + ". Must be one of: " + String.join(", ", VALID_STATUSES));
         }
         List<Map<String, Object>> docs = jdbc.queryForList("SELECT name FROM doctors WHERE id = ?", id);
-        if (docs.isEmpty()) throw new ApiException(404, "Doctor with ID '" + id + "' not found");
+        if (docs.isEmpty()) throw new ApiException(404, DOC_ID_PREFIX + id + NOT_FOUND_SUFFIX);
 
         jdbc.update("UPDATE doctors SET availability_status = ? WHERE id = ?", status, id);
-        audit.log(user, "DOCTOR_AVAILABILITY_CHANGED", "doctors", "Doctor " + docs.get(0).get("name") + " status updated to " + status);
-        return Map.of("id", id, "availability_status", status);
+        audit.log(user, "DOCTOR_AVAILABILITY_CHANGED", MODULE_DOCTORS, DOC_PREFIX + docs.get(0).get("name") + " status updated to " + status);
+        return Map.of("id", id, KEY_AVAIL, status);
     }
 
     public Map<String, Object> getSchedule(String id, String dateStr) {
         List<Map<String, Object>> docs = jdbc.queryForList("SELECT id, name, schedule_days, shift_hours FROM doctors WHERE id = ?", id);
-        if (docs.isEmpty()) throw new ApiException(404, "Doctor with ID '" + id + "' not found");
+        if (docs.isEmpty()) throw new ApiException(404, DOC_ID_PREFIX + id + NOT_FOUND_SUFFIX);
         Map<String, Object> doc = docs.get(0);
 
         String targetDate = HelperUtil.isBlank(dateStr) ? HelperUtil.todayUtc() : dateStr;
@@ -212,7 +208,7 @@ public class DoctorService {
 
     public Map<String, Object> delete(String id, AuthUser user) {
         List<Map<String, Object>> docs = jdbc.queryForList("SELECT name FROM doctors WHERE id = ?", id);
-        if (docs.isEmpty()) throw new ApiException(404, "Doctor with ID '" + id + "' not found");
+        if (docs.isEmpty()) throw new ApiException(404, DOC_ID_PREFIX + id + NOT_FOUND_SUFFIX);
         String name = String.valueOf(docs.get(0).get("name"));
 
         Long pending = jdbc.queryForObject("""
@@ -224,7 +220,14 @@ public class DoctorService {
         }
 
         jdbc.update("DELETE FROM doctors WHERE id = ?", id);
-        audit.log(user, "DOCTOR_DELETED", "doctors", "Doctor " + name + " (" + id + ") removed");
-        return Map.of("success", true, "message", "Doctor " + name + " removed successfully");
+        audit.log(user, "DOCTOR_DELETED", MODULE_DOCTORS, DOC_PREFIX + name + " (" + id + ") removed");
+        return Map.of("success", true, "message", DOC_PREFIX + name + " removed successfully");
+    }
+
+    private static String resolveUpdatedDeptId(Map<String, Object> data, Map<String, Object> existing) {
+        Object candidate = data.get(KEY_DEPT_ID);
+        return data.containsKey(KEY_DEPT_ID) && candidate != null
+                ? String.valueOf(candidate)
+                : String.valueOf(existing.get(KEY_DEPT_ID));
     }
 }

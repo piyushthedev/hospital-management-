@@ -161,12 +161,13 @@ class HospitalManagementApplicationTests {
         String aptId = (String) apt.get("id");
         assertEquals("2026-12-25", apt.get("appointment_date"));
 
-        assertThrows(ApiException.class, () -> appointmentService.create(Map.of(
+        Map<String, Object> conflictReq = Map.of(
                 "patient_id", "PAT-1004",
                 "doctor_id", "DOC-KIM",
                 "appointment_date", "2026-12-25",
                 "time_slot", "09:00 AM - 09:30 AM"
-        ), ADMIN));
+        );
+        assertThrows(ApiException.class, () -> appointmentService.create(conflictReq, ADMIN));
 
         appointmentService.updateStatus(aptId, "completed", Map.of(), ADMIN);
         List<Map<String, Object>> allInv = billingService.getAllInvoices(Map.of("patient_id", "PAT-1003"));
@@ -302,10 +303,14 @@ class HospitalManagementApplicationTests {
         }
 
         // Auth validation and non-login OTP + biometric enrollment branches
-        assertThrows(ApiException.class, () -> authService.sendOtp(Map.of("identifier", "", "purpose", "login")));
-        assertThrows(ApiException.class, () -> authService.sendOtp(Map.of("email", "not-an-email", "purpose", "login")));
-        assertThrows(ApiException.class, () -> authService.sendOtp(Map.of("phone", "123", "purpose", "login")));
-        assertThrows(ApiException.class, () -> authService.verifyOtp(Map.of("email", "admin@hospital.org", "code", "000000")));
+        Map<String, Object> blankIdReq = Map.of("identifier", "", "purpose", "login");
+        Map<String, Object> badEmailReq = Map.of("email", "not-an-email", "purpose", "login");
+        Map<String, Object> badPhoneReq = Map.of("phone", "123", "purpose", "login");
+        Map<String, Object> badOtpReq = Map.of("email", "admin@hospital.org", "code", "000000");
+        assertThrows(ApiException.class, () -> authService.sendOtp(blankIdReq));
+        assertThrows(ApiException.class, () -> authService.sendOtp(badEmailReq));
+        assertThrows(ApiException.class, () -> authService.sendOtp(badPhoneReq));
+        assertThrows(ApiException.class, () -> authService.verifyOtp(badOtpReq));
 
         Map<String, Object> regOtp = authService.sendOtp("pending.verify@example.com", "register");
         Map<String, Object> regVerified = authService.verifyOtp("pending.verify@example.com", String.valueOf(regOtp.get("code")), "register");

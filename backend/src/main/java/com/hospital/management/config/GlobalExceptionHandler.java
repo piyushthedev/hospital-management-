@@ -11,30 +11,31 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    private static final String KEY_SUCCESS = "success";
+    private static final String KEY_ERROR = "error";
+    private static final String KEY_DETAILS = "details";
+
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<Map<String, Object>> handleApiException(ApiException ex) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("success", false);
-        body.put("error", ex.getMessage());
-        body.put("details", null);
-        return ResponseEntity.status(ex.getStatusCode()).body(body);
+        return errorResponse(ex.getStatusCode(), ex.getMessage());
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, Object>> handleBadRequest(IllegalArgumentException ex) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("success", false);
-        body.put("error", ex.getMessage());
-        body.put("details", null);
-        return ResponseEntity.badRequest().body(body);
+        return errorResponse(400, ex.getMessage());
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleGeneric(Exception ex) {
+        String message = ex.getMessage() != null ? ex.getMessage() : "Internal Server Error";
+        return errorResponse(500, message);
+    }
+
+    private ResponseEntity<Map<String, Object>> errorResponse(int status, String message) {
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("success", false);
-        body.put("error", ex.getMessage() != null ? ex.getMessage() : "Internal Server Error");
-        body.put("details", null);
-        return ResponseEntity.status(500).body(body);
+        body.put(KEY_SUCCESS, false);
+        body.put(KEY_ERROR, message);
+        body.put(KEY_DETAILS, null);
+        return ResponseEntity.status(status).body(body);
     }
 }

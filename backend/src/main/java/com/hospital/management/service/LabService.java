@@ -13,14 +13,24 @@ import java.util.Set;
 @Service
 public class LabService {
 
-    private static final Set<String> VALID_STATUSES = Set.of("ordered", "sample_collected", "in_analysis", "completed", "cancelled");
+    private static final String STATUS_COMPLETED = "completed";
+    private static final Set<String> VALID_STATUSES = Set.of("ordered", "sample_collected", "in_analysis", STATUS_COMPLETED, "cancelled");
+    private static final String KEY_NORMAL_RANGE = "normal_range";
+    private static final String KEY_PATIENT_ID = "patient_id";
+    private static final String KEY_DOCTOR_ID = "doctor_id";
+    private static final String KEY_STATUS = "status";
+    private static final String KEY_NOTES = "notes";
+    private static final String LAB_ORDER_PREFIX = "Lab order ";
+    private static final String NOT_FOUND_SUFFIX = "' not found";
 
     private final JdbcTemplate jdbc;
     private final AuditService audit;
+    private final EntityLookupService lookup;
 
-    public LabService(JdbcTemplate jdbc, AuditService audit) {
+    public LabService(JdbcTemplate jdbc, AuditService audit, EntityLookupService lookup) {
         this.jdbc = jdbc;
         this.audit = audit;
+        this.lookup = lookup;
     }
 
     public List<Map<String, Object>> getAllTests() {
@@ -29,7 +39,7 @@ public class LabService {
 
     public Map<String, Object> getTestById(String id) {
         List<Map<String, Object>> list = jdbc.queryForList("SELECT * FROM lab_tests WHERE id = ?", id);
-        if (list.isEmpty()) throw new ApiException(404, "Lab test '" + id + "' not found");
+        if (list.isEmpty()) throw new ApiException(404, "Lab test '" + id + NOT_FOUND_SUFFIX);
         return list.get(0);
     }
 
@@ -51,7 +61,7 @@ public class LabService {
                 id, name, code.toUpperCase(),
                 HelperUtil.str(data, "category", "Biochemistry"),
                 HelperUtil.toDouble(data.get("price"), 50.0),
-                HelperUtil.str(data, "normal_range", ""),
+                HelperUtil.str(data, KEY_NORMAL_RANGE, ""),
                 HelperUtil.str(data, "sample_type", "Blood"),
                 HelperUtil.nowUtc()
         );
@@ -64,23 +74,10 @@ public class LabService {
         StringBuilder sql = new StringBuilder("SELECT * FROM lab_orders WHERE 1=1");
         List<Object> params = new ArrayList<>();
 
-        if (!HelperUtil.isBlank(filters.get("patient_id"))) {
-            sql.append(" AND patient_id = ?");
-            params.add(filters.get("patient_id"));
-        }
-        if (!HelperUtil.isBlank(filters.get("doctor_id"))) {
-            sql.append(" AND doctor_id = ?");
-            params.add(filters.get("doctor_id"));
-        }
-        if (!HelperUtil.isBlank(filters.get("status"))) {
-            sql.append(" AND status = ?");
-            params.add(filters.get("status"));
-        }
-        if (!HelperUtil.isBlank(filters.get("search"))) {
-            sql.append(" AND (LOWER(patient_name) LIKE LOWER(?) OR LOWER(test_name) LIKE LOWER(?) OR LOWER(id) LIKE LOWER(?))");
-            String term = "%" + filters.get("search") + "%";
-            params.add(term); params.add(term); params.add(term);
-        }
+        HelperUtil.addEq(sql, params, KEY_PATIENT_ID, filters.get(KEY_PATIENT_ID));
+        HelperUtil.addEq(sql, params, KEY_DOCTOR_ID, filters.get(KEY_DOCTOR_ID));
+        HelperUtil.addEq(sql, params, KEY_STATUS, filters.get(KEY_STATUS));
+        HelperUtil.addSearch(sql, params, filters.get("search"), "patient_name", "test_name", "id");
 
         sql.append(" ORDER BY ordered_at DESC");
         return jdbc.queryForList(sql.toString(), params.toArray());
@@ -88,45 +85,33 @@ public class LabService {
 
     public Map<String, Object> getOrderById(String id) {
         List<Map<String, Object>> list = jdbc.queryForList("SELECT * FROM lab_orders WHERE id = ?", id);
-        if (list.isEmpty()) throw new ApiException(404, "Lab order '" + id + "' not found");
+        if (list.isEmpty()) throw new ApiException(404, "Lab order '" + id + NOT_FOUND_SUFFIX);
         return list.get(0);
     }
 
     public Map<String, Object> createOrder(Map<String, Object> data, AuthUser user) {
-        String patientId = HelperUtil.strOrNull(data, "patient_id");
+        String patientId = HelperUtil.strOrNull(data, KEY_PATIENT_ID);
         String testId = HelperUtil.strOrNull(data, "test_id");
         if (HelperUtil.isBlank(patientId) || HelperUtil.isBlank(testId)) {
             throw new ApiException("Patient ID and Test ID are required");
         }
 
         List<Map<String, Object>> pats = jdbc.queryForList("SELECT id, name FROM patients WHERE id = ?", patientId);
-        if (pats.isEmpty()) throw new ApiException(404, "Patient '" + patientId + "' not found");
+        if (pats.isEmpty()) throw new ApiException(404, "Patient '" + patientId + NOT_FOUND_SUFFIX);
         Map<String, Object> patient = pats.get(0);
 
         List<Map<String, Object>> tests = jdbc.queryForList("SELECT id, name, normal_range, price FROM lab_tests WHERE id = ?", testId);
-        if (tests.isEmpty()) throw new ApiException(404, "Diagnostic test '" + testId + "' not found");
+        if (tests.isEmpty()) throw new ApiException(404, "Diagnostic test '" + testId + NOT_FOUND_SUFFIX);
         Map<String, Object> test = tests.get(0);
 
-        String doctorId = HelperUtil.strOrNull(data, "doctor_id");
-        String doctorName = null;
-        if (user != null && "doctor".equals(user.role())) {
-            List<Map<String, Object>> docs = jdbc.queryForList("SELECT id, name FROM doctors WHERE user_id = ?", user.id());
-            if (!docs.isEmpty()) {
-                doctorId = String.valueOf(docs.get(0).get("id"));
-                doctorName = String.valueOf(docs.get(0).get("name"));
-            }
-        }
-        if (doctorName == null && !HelperUtil.isBlank(doctorId)) {
-            List<Map<String, Object>> docs = jdbc.queryForList("SELECT name FROM doctors WHERE id = ?", doctorId);
-            if (!docs.isEmpty()) doctorName = String.valueOf(docs.get(0).get("name"));
-        }
+        String[] docInfo = lookup.resolveDoctor(user, HelperUtil.strOrNull(data, KEY_DOCTOR_ID), null);
 
         String orderId = HelperUtil.generateId("LBO");
         jdbc.update("""
                 INSERT INTO lab_orders (id, patient_id, patient_name, doctor_id, doctor_name, test_id, test_name, status, normal_range, notes, ordered_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, 'ordered', ?, ?, ?)
-                """, orderId, patient.get("id"), patient.get("name"), doctorId, doctorName, test.get("id"), test.get("name"),
-                test.get("normal_range"), HelperUtil.str(data, "notes", ""), HelperUtil.nowUtc());
+                """, orderId, patient.get("id"), patient.get("name"), docInfo[0], docInfo[1], test.get("id"), test.get("name"),
+                test.get(KEY_NORMAL_RANGE), HelperUtil.str(data, KEY_NOTES, ""), HelperUtil.nowUtc());
 
         audit.log(user, "LAB_ORDER_PLACED", "lab", "Diagnostic test " + test.get("name") + " ordered for " + patient.get("name"));
         return getOrderById(orderId);
@@ -139,28 +124,28 @@ public class LabService {
         Map<String, Object> order = getOrderById(id);
         String now = HelperUtil.nowUtc();
 
-        String completedAt = "completed".equals(status) ? now : HelperUtil.strOrNull(order, "completed_at");
+        String completedAt = STATUS_COMPLETED.equals(status) ? now : HelperUtil.strOrNull(order, "completed_at");
         String resultVal = HelperUtil.str(data, "result_value", "");
         String finalResult = !resultVal.isEmpty() ? resultVal : HelperUtil.strOrNull(order, "result_value");
-        String notesVal = HelperUtil.str(data, "notes", "");
-        String finalNotes = !notesVal.isEmpty() ? notesVal : HelperUtil.strOrNull(order, "notes");
+        String notesVal = HelperUtil.str(data, KEY_NOTES, "");
+        String finalNotes = !notesVal.isEmpty() ? notesVal : HelperUtil.strOrNull(order, KEY_NOTES);
 
         jdbc.update("UPDATE lab_orders SET status = ?, result_value = ?, notes = ?, completed_at = ? WHERE id = ?",
                 status, finalResult, finalNotes, completedAt, id);
 
-        audit.log(user, "LAB_ORDER_STATUS_CHANGED", "lab", "Lab order " + id + " status updated to " + status);
+        audit.log(user, "LAB_ORDER_STATUS_CHANGED", "lab", LAB_ORDER_PREFIX + id + " status updated to " + status);
 
-        if ("completed".equals(status) && !HelperUtil.isBlank(finalResult)) {
+        if (STATUS_COMPLETED.equals(status) && !HelperUtil.isBlank(finalResult)) {
             jdbc.update("""
                     INSERT INTO medical_records (id, patient_id, doctor_id, doctor_name, record_type, diagnosis, notes, created_at)
                     VALUES (?, ?, ?, ?, 'lab_result', ?, ?, ?)
                     """,
                     HelperUtil.generateId("REC"),
-                    order.get("patient_id"),
-                    order.get("doctor_id"),
+                    order.get(KEY_PATIENT_ID),
+                    order.get(KEY_DOCTOR_ID),
                     order.get("doctor_name"),
                     "Diagnostic Lab Report: " + order.get("test_name"),
-                    "Result: " + finalResult + " (Reference: " + HelperUtil.str(order, "normal_range", "Standard") + "). " + (finalNotes != null ? finalNotes : ""),
+                    "Result: " + finalResult + " (Reference: " + HelperUtil.str(order, KEY_NORMAL_RANGE, "Standard") + "). " + (finalNotes != null ? finalNotes : ""),
                     now
             );
         }
@@ -170,11 +155,11 @@ public class LabService {
 
     public Map<String, Object> deleteOrder(String id, AuthUser user) {
         Map<String, Object> order = getOrderById(id);
-        if ("completed".equals(order.get("status"))) {
+        if (STATUS_COMPLETED.equals(order.get(KEY_STATUS))) {
             throw new ApiException("Cannot delete completed diagnostic test results");
         }
         jdbc.update("DELETE FROM lab_orders WHERE id = ?", id);
-        audit.log(user, "LAB_ORDER_DELETED", "lab", "Lab order " + id + " deleted");
-        return Map.of("success", true, "message", "Lab order " + id + " removed");
+        audit.log(user, "LAB_ORDER_DELETED", "lab", LAB_ORDER_PREFIX + id + " deleted");
+        return Map.of("success", true, "message", LAB_ORDER_PREFIX + id + " removed");
     }
 }

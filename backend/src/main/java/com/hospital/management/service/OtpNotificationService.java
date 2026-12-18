@@ -49,6 +49,10 @@ public class OtpNotificationService {
     @Value("${FAST2SMS_API_KEY:}")
     private String fast2SmsApiKey;
 
+    private static final String KEY_STATUS = "status";
+    private static final String KEY_DETAIL = "detail";
+    private static final String STATUS_FAILED = "failed";
+
     @Value("${OTP_DEFAULT_COUNTRY_CODE:+91}")
     private String defaultCountryCode;
 
@@ -65,15 +69,15 @@ public class OtpNotificationService {
         if (!HelperUtil.isBlank(email)) {
             Map<String, Object> emailStatus = sendEmailOtp(email, code, recipientName);
             channels.put("email", emailStatus);
-            if ("sent".equals(emailStatus.get("status"))) {
+            if ("sent".equals(emailStatus.get(KEY_STATUS))) {
                 anyLiveSent = true;
             }
         }
 
         if (!HelperUtil.isBlank(phone)) {
-            Map<String, Object> smsStatus = sendSmsOtp(phone, code, recipientName);
+            Map<String, Object> smsStatus = sendSmsOtp(phone, code);
             channels.put("sms", smsStatus);
-            if ("sent".equals(smsStatus.get("status"))) {
+            if ("sent".equals(smsStatus.get(KEY_STATUS))) {
                 anyLiveSent = true;
             }
         }
@@ -88,8 +92,8 @@ public class OtpNotificationService {
         Map<String, Object> info = new LinkedHashMap<>();
         info.put("target", toEmail);
         if (HelperUtil.isBlank(smtpHost) || HelperUtil.isBlank(smtpUser) || HelperUtil.isBlank(smtpPass)) {
-            info.put("status", "not_configured");
-            info.put("detail", "SMTP email not configured (set SMTP_HOST, SMTP_USER, SMTP_PASS on server)");
+            info.put(KEY_STATUS, "not_configured");
+            info.put(KEY_DETAIL, "SMTP email not configured (set SMTP_HOST, SMTP_USER, SMTP_PASS on server)");
             return info;
         }
 
@@ -118,16 +122,16 @@ public class OtpNotificationService {
             ));
 
             sender.send(msg);
-            info.put("status", "sent");
-            info.put("detail", "OTP email sent to " + toEmail);
+            info.put(KEY_STATUS, "sent");
+            info.put(KEY_DETAIL, "OTP email sent to " + toEmail);
         } catch (Exception ex) {
-            info.put("status", "failed");
-            info.put("detail", "SMTP error: " + ex.getMessage());
+            info.put(KEY_STATUS, STATUS_FAILED);
+            info.put(KEY_DETAIL, "SMTP error: " + ex.getMessage());
         }
         return info;
     }
 
-    private Map<String, Object> sendSmsOtp(String toPhone, String code, String recipientName) {
+    private Map<String, Object> sendSmsOtp(String toPhone, String code) {
         Map<String, Object> info = new LinkedHashMap<>();
         info.put("target", toPhone);
 
@@ -166,8 +170,8 @@ public class OtpNotificationService {
             );
         }
 
-        info.put("status", "not_configured");
-        info.put("detail", "SMS gateway not configured (set TWILIO_* or FAST2SMS_API_KEY on server)");
+        info.put(KEY_STATUS, "not_configured");
+        info.put(KEY_DETAIL, "SMS gateway not configured (set TWILIO_* or FAST2SMS_API_KEY on server)");
         return info;
     }
 
@@ -190,19 +194,19 @@ public class OtpNotificationService {
 
             HttpResponse<String> resp = client.send(req, HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
-                info.put("status", "sent");
-                info.put("detail", successDetail);
+                info.put(KEY_STATUS, "sent");
+                info.put(KEY_DETAIL, successDetail);
             } else {
-                info.put("status", "failed");
-                info.put("detail", providerName + " HTTP " + resp.statusCode());
+                info.put(KEY_STATUS, STATUS_FAILED);
+                info.put(KEY_DETAIL, providerName + " HTTP " + resp.statusCode());
             }
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            info.put("status", "failed");
-            info.put("detail", providerName + " interrupted: " + ex.getMessage());
+            info.put(KEY_STATUS, STATUS_FAILED);
+            info.put(KEY_DETAIL, providerName + " interrupted: " + ex.getMessage());
         } catch (Exception ex) {
-            info.put("status", "failed");
-            info.put("detail", providerName + " error: " + ex.getMessage());
+            info.put(KEY_STATUS, STATUS_FAILED);
+            info.put(KEY_DETAIL, providerName + " error: " + ex.getMessage());
         }
         return info;
     }

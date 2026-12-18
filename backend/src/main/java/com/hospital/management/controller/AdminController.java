@@ -23,65 +23,71 @@ public class AdminController {
     @GetMapping("/overview")
     @RequireRole({"admin", "doctor", "staff", "accountant"})
     public Map<String, Object> getOverview() {
-        return Map.of("success", true, "data", adminService.getOverview());
+        return ApiResponseUtil.ok(adminService.getOverview());
     }
 
     @GetMapping("/audit-logs")
     @RequireRole({"admin"})
     public Map<String, Object> getAuditLogs(@RequestParam Map<String, String> params) {
-        List<Map<String, Object>> logs = adminService.getAuditLogs(params);
-        return Map.of("success", true, "count", logs.size(), "data", logs);
+        return ApiResponseUtil.okList(adminService.getAuditLogs(params));
     }
 
     @GetMapping("/settings")
     @RequireRole({"admin"})
     public Map<String, Object> getSettings() {
-        return Map.of("success", true, "data", adminService.getSettings());
+        return ApiResponseUtil.ok(adminService.getSettings());
     }
 
     @PutMapping("/settings")
     @RequireRole({"admin"})
     public Map<String, Object> updateSettings(HttpServletRequest req, @RequestBody Map<String, Object> body) {
-        return Map.of("success", true, "message", "Settings updated successfully", "data", adminService.updateSettings(body, AuthUser.fromRequest(req)));
+        return ApiResponseUtil.ok("Settings updated successfully", adminService.updateSettings(body, AuthUser.fromRequest(req)));
     }
 
     @GetMapping("/beds")
     @RequireRole({"admin", "staff", "doctor"})
     public Map<String, Object> getBeds(@RequestParam Map<String, String> params) {
-        List<Map<String, Object>> beds = adminService.getBeds(params);
-        return Map.of("success", true, "count", beds.size(), "data", beds);
+        return ApiResponseUtil.okList(adminService.getBeds(params));
     }
 
     @PostMapping("/beds")
     @RequireRole({"admin"})
     public ResponseEntity<Map<String, Object>> createBed(HttpServletRequest req, @RequestBody Map<String, Object> body) {
-        return ResponseEntity.status(201).body(Map.of("success", true, "message", "Bed added successfully", "data", adminService.createBed(body, AuthUser.fromRequest(req))));
+        return ResponseEntity.status(201).body(ApiResponseUtil.ok("Bed added successfully", adminService.createBed(body, AuthUser.fromRequest(req))));
     }
 
     @PutMapping("/beds/{id}")
     @RequireRole({"admin", "staff"})
     public Map<String, Object> updateBed(HttpServletRequest req, @PathVariable String id, @RequestBody Map<String, Object> body) {
-        return Map.of("success", true, "message", "Bed updated successfully", "data", adminService.updateBed(id, body, AuthUser.fromRequest(req)));
+        return ApiResponseUtil.ok("Bed updated successfully", adminService.updateBed(id, body, AuthUser.fromRequest(req)));
     }
 
     @GetMapping("/users")
     @RequireRole({"admin"})
     public Map<String, Object> getUsers() {
-        List<Map<String, Object>> users = adminService.getUsers();
-        return Map.of("success", true, "count", users.size(), "data", users);
+        return ApiResponseUtil.okList(adminService.getUsers());
     }
 
     @PostMapping("/users")
     @RequireRole({"admin"})
     public ResponseEntity<Map<String, Object>> createUser(HttpServletRequest req, @RequestBody Map<String, Object> body) {
-        return ResponseEntity.status(201).body(Map.of("success", true, "message", "User created successfully", "data", adminService.createUser(body, AuthUser.fromRequest(req))));
+        return ResponseEntity.status(201).body(ApiResponseUtil.ok("User created successfully", adminService.createUser(body, AuthUser.fromRequest(req))));
     }
 
     @PutMapping("/users/{id}/status")
     @RequireRole({"admin"})
     public Map<String, Object> toggleUserStatus(HttpServletRequest req, @PathVariable String id, @RequestBody Map<String, Object> body) {
-        Object activeObj = body.get("is_active");
-        boolean active = activeObj instanceof Boolean b ? b : (activeObj instanceof Number n ? n.intValue() != 0 : "true".equalsIgnoreCase(String.valueOf(activeObj)) || "1".equals(String.valueOf(activeObj)));
-        return adminService.toggleUserStatus(id, active, AuthUser.fromRequest(req));
+        return adminService.toggleUserStatus(id, parseActiveFlag(body.get("is_active")), AuthUser.fromRequest(req));
+    }
+
+    private static boolean parseActiveFlag(Object activeObj) {
+        if (activeObj instanceof Boolean b) {
+            return b;
+        }
+        if (activeObj instanceof Number n) {
+            return n.intValue() != 0;
+        }
+        String text = String.valueOf(activeObj);
+        return "true".equalsIgnoreCase(text) || "1".equals(text);
     }
 }

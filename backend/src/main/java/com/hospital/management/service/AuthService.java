@@ -16,6 +16,25 @@ import java.util.Set;
 public class AuthService {
 
     private static final Set<String> ALLOWED_ROLES = Set.of("admin", "doctor", "staff", "patient", "accountant");
+    private static final String SQL_USER_BY_EMAIL = "SELECT * FROM users WHERE LOWER(email) = LOWER(?)";
+    private static final String SQL_USER_BY_ID = "SELECT * FROM users WHERE id = ?";
+    private static final String LOCAL_IP = "127.0.0.1";
+    private static final String KEY_EMAIL = "email";
+    private static final String KEY_PHONE = "phone";
+    private static final String KEY_MESSAGE = "message";
+    private static final String KEY_PURPOSE = "purpose";
+    private static final String KEY_SUCCESS = "success";
+    private static final String KEY_TOKEN = "token";
+    private static final String KEY_IS_ACTIVE = "is_active";
+    private static final String KEY_PASSWORD_HASH = "password_hash";
+    private static final String PURPOSE_LOGIN = "login";
+    private static final String ROLE_PATIENT = "patient";
+    private static final String OTP_LOCAL_DOMAIN = "@otp.hospital.local";
+    private static final String USER_PREFIX = "User ";
+    private static final String ERR_USER_NOT_FOUND = "User not found";
+    private static final String ERR_ACCOUNT_INACTIVE = "Account is inactive. Please contact your hospital administrator.";
+
+    private record OtpRequest(String emailInput, String phoneInput, String purpose, String code) {}
 
     private final JdbcTemplate jdbc;
     private final JwtUtil jwtUtil;
@@ -42,31 +61,31 @@ public class AuthService {
         if (HelperUtil.isBlank(email) || HelperUtil.isBlank(password)) {
             throw new ApiException("Email and password are required");
         }
-        List<Map<String, Object>> users = jdbc.queryForList("SELECT * FROM users WHERE LOWER(email) = LOWER(?)", email.trim());
+        List<Map<String, Object>> users = jdbc.queryForList(SQL_USER_BY_EMAIL, email.trim());
         if (users.isEmpty()) {
             throw new ApiException(401, "Invalid email or password");
         }
         Map<String, Object> user = users.get(0);
-        if (HelperUtil.toInt(user.get("is_active"), 0) == 0) {
+        if (HelperUtil.toInt(user.get(KEY_IS_ACTIVE), 0) == 0) {
             throw new ApiException(401, "Account has been deactivated. Please contact hospital administrator.");
         }
-        if (!ScryptUtil.verifyPassword(password, String.valueOf(user.get("password_hash")))) {
+        if (!ScryptUtil.verifyPassword(password, String.valueOf(user.get(KEY_PASSWORD_HASH)))) {
             throw new ApiException(401, "Invalid email or password");
         }
 
         String token = buildToken(user);
         audit.log(String.valueOf(user.get("id")), String.valueOf(user.get("name")), String.valueOf(user.get("role")),
-                "USER_LOGIN", "auth", "User " + user.get("email") + " successfully logged in as " + user.get("role"), "127.0.0.1");
+                "USER_LOGIN", "auth", USER_PREFIX + user.get(KEY_EMAIL) + " successfully logged in as " + user.get("role"), LOCAL_IP);
 
-        return Map.of("token", token, "user", stripPassword(user));
+        return Map.of(KEY_TOKEN, token, "user", stripPassword(user));
     }
 
     public Map<String, Object> register(Map<String, Object> userData) {
-        String email = HelperUtil.str(userData, "email", "").trim();
+        String email = HelperUtil.str(userData, KEY_EMAIL, "").trim();
         String password = HelperUtil.str(userData, "password", "");
         String name = HelperUtil.str(userData, "name", "").trim();
-        String role = HelperUtil.str(userData, "role", "patient").trim();
-        String phone = HelperUtil.str(userData, "phone", "");
+        String role = HelperUtil.str(userData, "role", ROLE_PATIENT).trim();
+        String phone = HelperUtil.str(userData, KEY_PHONE, "");
 
         if (HelperUtil.isBlank(email) || HelperUtil.isBlank(password) || HelperUtil.isBlank(name)) {
             throw new ApiException("Email, password, and name are required");
@@ -89,52 +108,39 @@ public class AuthService {
                 VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
                 """, userId, email, passwordHash, name, role, phone, now, now);
 
-        if ("patient".equals(role)) {
-            List<Map<String, Object>> existingPats = jdbc.queryForList("SELECT id FROM patients WHERE LOWER(email) = LOWER(?)", email);
-            if (!existingPats.isEmpty()) {
-                jdbc.update("UPDATE patients SET user_id = ? WHERE id = ?", userId, existingPats.get(0).get("id"));
-            } else {
-                String patId = HelperUtil.generateId("PAT");
-                String[] parts = name.split("\\s+", 2);
-                String firstName = parts.length > 0 ? parts[0] : name;
-                String lastName = parts.length > 1 ? parts[1] : "Patient";
-                jdbc.update("""
-                        INSERT INTO patients (id, user_id, first_name, last_name, name, date_of_birth, gender, phone, email, status, created_at)
-                        VALUES (?, ?, ?, ?, ?, '1990-01-01', 'Other', ?, ?, 'outpatient', ?)
-                        """, patId, userId, firstName, lastName, name, phone, email, now);
-                billingService.createRegistrationInvoice(patId);
-            }
+        if (ROLE_PATIENT.equals(role)) {
+            linkOrCreatePatient(userId, email, name, phone, now);
         }
 
         Map<String, Object> safeUser = new LinkedHashMap<>();
         safeUser.put("id", userId);
-        safeUser.put("email", email);
+        safeUser.put(KEY_EMAIL, email);
         safeUser.put("name", name);
         safeUser.put("role", role);
-        safeUser.put("phone", phone);
-        safeUser.put("is_active", 1);
+        safeUser.put(KEY_PHONE, phone);
+        safeUser.put(KEY_IS_ACTIVE, 1);
 
         String token = buildToken(safeUser);
-        audit.log(userId, name, role, "USER_REGISTERED", "auth", "New " + role + " account created for " + email, "127.0.0.1");
+        audit.log(userId, name, role, "USER_REGISTERED", "auth", "New " + role + " account created for " + email, LOCAL_IP);
 
-        return Map.of("token", token, "user", safeUser);
+        return Map.of(KEY_TOKEN, token, "user", safeUser);
     }
 
     public Map<String, Object> getUserById(String id) {
         List<Map<String, Object>> list = jdbc.queryForList(
                 "SELECT id, email, name, role, phone, avatar, is_active, created_at FROM users WHERE id = ?", id);
-        return list.isEmpty() ? null : list.get(0);
+        return list.isEmpty() ? Map.of() : list.get(0);
     }
 
     public Map<String, Object> changePassword(String userId, String oldPassword, String newPassword) {
         if (HelperUtil.isBlank(newPassword) || newPassword.length() < 6) {
             throw new ApiException("New password must be at least 6 characters long");
         }
-        List<Map<String, Object>> users = jdbc.queryForList("SELECT * FROM users WHERE id = ?", userId);
-        if (users.isEmpty()) throw new ApiException(404, "User not found");
+        List<Map<String, Object>> users = jdbc.queryForList(SQL_USER_BY_ID, userId);
+        if (users.isEmpty()) throw new ApiException(404, ERR_USER_NOT_FOUND);
         Map<String, Object> user = users.get(0);
 
-        if (!ScryptUtil.verifyPassword(oldPassword, String.valueOf(user.get("password_hash")))) {
+        if (!ScryptUtil.verifyPassword(oldPassword, String.valueOf(user.get(KEY_PASSWORD_HASH)))) {
             throw new ApiException("Current password is incorrect");
         }
 
@@ -142,18 +148,18 @@ public class AuthService {
         jdbc.update("UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?", newHash, HelperUtil.nowUtc(), userId);
 
         audit.log(userId, String.valueOf(user.get("name")), String.valueOf(user.get("role")),
-                "PASSWORD_CHANGED", "auth", "Password updated for " + user.get("email"), "127.0.0.1");
+                "PASSWORD_CHANGED", "auth", "Password updated for " + user.get(KEY_EMAIL), LOCAL_IP);
 
-        return Map.of("success", true, "message", "Password updated successfully");
+        return Map.of(KEY_SUCCESS, true, KEY_MESSAGE, "Password updated successfully");
     }
 
     public Map<String, Object> updateProfile(String userId, Map<String, Object> data) {
-        List<Map<String, Object>> users = jdbc.queryForList("SELECT * FROM users WHERE id = ?", userId);
-        if (users.isEmpty()) throw new ApiException(404, "User not found");
+        List<Map<String, Object>> users = jdbc.queryForList(SQL_USER_BY_ID, userId);
+        if (users.isEmpty()) throw new ApiException(404, ERR_USER_NOT_FOUND);
         Map<String, Object> user = users.get(0);
 
         String updatedName = HelperUtil.isBlank(HelperUtil.strOrNull(data, "name")) ? String.valueOf(user.get("name")) : HelperUtil.str(data, "name", "");
-        String updatedPhone = data.containsKey("phone") && data.get("phone") != null ? String.valueOf(data.get("phone")) : HelperUtil.str(user, "phone", "");
+        String updatedPhone = data.containsKey(KEY_PHONE) && data.get(KEY_PHONE) != null ? String.valueOf(data.get(KEY_PHONE)) : HelperUtil.str(user, KEY_PHONE, "");
 
         jdbc.update("UPDATE users SET name = ?, phone = ?, updated_at = ? WHERE id = ?", updatedName, updatedPhone, HelperUtil.nowUtc(), userId);
         return getUserById(userId);
@@ -161,162 +167,73 @@ public class AuthService {
 
     public Map<String, Object> sendOtp(String email, String purpose) {
         Map<String, Object> req = new LinkedHashMap<>();
-        req.put("email", email == null ? "" : email);
-        req.put("purpose", HelperUtil.isBlank(purpose) ? "login" : purpose);
+        req.put(KEY_EMAIL, email == null ? "" : email);
+        req.put(KEY_PURPOSE, HelperUtil.isBlank(purpose) ? PURPOSE_LOGIN : purpose);
         return sendOtp(req);
     }
 
     public Map<String, Object> sendOtp(Map<String, Object> req) {
-        String identifier = HelperUtil.str(req, "identifier", "").trim();
-        String emailInput = HelperUtil.str(req, "email", "").trim();
-        String phoneInput = HelperUtil.str(req, "phone", "").trim();
-        String finalPurpose = HelperUtil.str(req, "purpose", "login").trim();
-        if (HelperUtil.isBlank(finalPurpose)) finalPurpose = "login";
+        OtpRequest parsed = parseOtpRequest(req);
+        validateSendOtpInput(parsed);
 
-        if (!HelperUtil.isBlank(identifier)) {
-            if (looksLikeEmail(identifier) && HelperUtil.isBlank(emailInput)) {
-                emailInput = identifier;
-            } else if (!looksLikeEmail(identifier) && HelperUtil.isBlank(phoneInput)) {
-                phoneInput = identifier;
-            }
+        Map<String, Object> user = findUserByContact(parsed.emailInput(), parsed.phoneInput());
+        if (!user.isEmpty() && HelperUtil.toInt(user.get(KEY_IS_ACTIVE), 0) == 0) {
+            throw new ApiException(ERR_ACCOUNT_INACTIVE);
         }
 
-        if (HelperUtil.isBlank(emailInput) && HelperUtil.isBlank(phoneInput)) {
-            throw new ApiException("Please enter your mobile number or email ID");
-        }
-        if (!HelperUtil.isBlank(emailInput) && !looksLikeEmail(emailInput)) {
-            throw new ApiException("Please enter a valid email address");
-        }
-        if (!HelperUtil.isBlank(phoneInput) && normalizePhoneDigits(phoneInput).length() < 7) {
-            throw new ApiException("Please enter a valid mobile number (at least 7 digits)");
-        }
-
-        Map<String, Object> user = findUserByContact(emailInput, phoneInput);
-        if (user != null && HelperUtil.toInt(user.get("is_active"), 0) == 0) {
-            throw new ApiException("Account is inactive. Please contact your hospital administrator.");
-        }
-
-        String accountEmail = user != null ? HelperUtil.strOrNull(user, "email") : null;
-        String accountPhone = user != null ? HelperUtil.strOrNull(user, "phone") : null;
-
-        String targetEmail = (emailInput != null && !emailInput.isBlank())
-                ? emailInput.toLowerCase().trim()
-                : (accountEmail != null ? accountEmail.toLowerCase().trim() : null);
-        String targetPhone = (phoneInput != null && !phoneInput.isBlank())
-                ? phoneInput.trim()
-                : accountPhone;
-
-        String dispatchEmail = (targetEmail != null && !targetEmail.endsWith("@otp.hospital.local")) ? targetEmail : null;
+        String targetEmail = resolveTargetEmail(parsed.emailInput(), user);
+        String targetPhone = resolveTargetPhone(parsed.phoneInput(), user);
+        String dispatchEmail = (targetEmail != null && !targetEmail.endsWith(OTP_LOCAL_DOMAIN)) ? targetEmail : null;
         String storedEmail = targetEmail != null ? targetEmail : "";
 
         String code = HelperUtil.generateOtp(6);
-        String otpId = HelperUtil.generateId("OTP");
-        String expiresAt = HelperUtil.nowUtcPlusSeconds(300);
-
         jdbc.update("""
                 INSERT INTO otp_codes (id, email, phone, code, purpose, expires_at, consumed, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, 0, ?)
-                """, otpId, storedEmail, targetPhone, code, finalPurpose, expiresAt, HelperUtil.nowUtc());
+                """, HelperUtil.generateId("OTP"), storedEmail, targetPhone, code, parsed.purpose(),
+                HelperUtil.nowUtcPlusSeconds(300), HelperUtil.nowUtc());
 
-        String recipientName = user != null ? String.valueOf(user.get("name")) : (!HelperUtil.isBlank(dispatchEmail) ? dispatchEmail : targetPhone);
+        String recipientName = resolveRecipientName(user, dispatchEmail, targetPhone);
         Map<String, Object> dispatchResult = otpNotificationService.dispatchOtp(dispatchEmail, targetPhone, code, recipientName);
-
         String targetDesc = buildDeliveryTargetSummary(dispatchEmail, targetPhone);
-        audit.log(user != null ? String.valueOf(user.get("id")) : null,
-                recipientName,
-                user != null ? String.valueOf(user.get("role")) : "guest",
-                "OTP_REQUESTED", "auth", "OTP generated for " + finalPurpose + " (" + targetDesc + ")", "127.0.0.1");
+        logOtpRequest(user, recipientName, parsed.purpose(), targetDesc);
 
-        String emailMask = dispatchEmail != null ? maskEmail(dispatchEmail) : null;
-        String phoneMask = targetPhone != null ? maskPhone(targetPhone) : null;
         boolean liveSent = Boolean.TRUE.equals(dispatchResult.get("liveSent"));
-
         if (requireLiveOtpDelivery && !liveSent) {
             throw new ApiException(503,
                     "OTP could not be delivered to your phone or email because SMTP / SMS credentials are not configured on the server yet.");
         }
 
-        Map<String, Object> res = new LinkedHashMap<>();
-        res.put("success", true);
-        res.put("message", "Verification code sent to " + targetDesc);
-        if (exposeOtpCode || !liveSent) {
-            res.put("code", code);
-        }
-        res.put("demoMode", !liveSent);
-        res.put("liveSent", liveSent);
-        res.put("channels", dispatchResult.get("channels"));
-        res.put("expires_in_seconds", 300);
-        res.put("email", dispatchEmail);
-        res.put("phone", targetPhone);
-        res.put("emailMask", emailMask);
-        res.put("phoneMask", phoneMask);
-        return res;
+        return buildSendOtpResponse(code, targetDesc, dispatchResult, liveSent, dispatchEmail, targetPhone);
     }
 
     public Map<String, Object> verifyOtp(String email, String code, String purpose) {
         Map<String, Object> req = new LinkedHashMap<>();
-        req.put("email", email == null ? "" : email);
+        req.put(KEY_EMAIL, email == null ? "" : email);
         req.put("code", code == null ? "" : code);
-        req.put("purpose", HelperUtil.isBlank(purpose) ? "login" : purpose);
+        req.put(KEY_PURPOSE, HelperUtil.isBlank(purpose) ? PURPOSE_LOGIN : purpose);
         return verifyOtp(req);
     }
 
     public Map<String, Object> verifyOtp(Map<String, Object> req) {
-        String identifier = HelperUtil.str(req, "identifier", "").trim();
-        String emailInput = HelperUtil.str(req, "email", "").trim();
-        String phoneInput = HelperUtil.str(req, "phone", "").trim();
-        String cleanCode = HelperUtil.str(req, "code", "").trim();
-        String finalPurpose = HelperUtil.str(req, "purpose", "login").trim();
-        if (HelperUtil.isBlank(finalPurpose)) finalPurpose = "login";
-
-        if (!HelperUtil.isBlank(identifier)) {
-            if (looksLikeEmail(identifier) && HelperUtil.isBlank(emailInput)) {
-                emailInput = identifier;
-            } else if (!looksLikeEmail(identifier) && HelperUtil.isBlank(phoneInput)) {
-                phoneInput = identifier;
-            }
-        }
-
-        if ((HelperUtil.isBlank(emailInput) && HelperUtil.isBlank(phoneInput)) || HelperUtil.isBlank(cleanCode)) {
+        OtpRequest parsed = parseOtpRequest(req);
+        if ((HelperUtil.isBlank(parsed.emailInput()) && HelperUtil.isBlank(parsed.phoneInput())) || HelperUtil.isBlank(parsed.code())) {
             throw new ApiException("Mobile number or email ID and 6-digit verification code are required");
         }
 
-        String now = HelperUtil.nowUtc();
-        List<Map<String, Object>> candidates = jdbc.queryForList("""
-                SELECT * FROM otp_codes
-                WHERE code = ? AND purpose = ? AND consumed = 0 AND expires_at > ?
-                ORDER BY created_at DESC
-                """, cleanCode, finalPurpose, now);
-
-        Map<String, Object> matchedOtp = null;
-        for (Map<String, Object> row : candidates) {
-            String rowEmail = HelperUtil.strOrNull(row, "email");
-            String rowPhone = HelperUtil.strOrNull(row, "phone");
-            boolean emailMatch = !HelperUtil.isBlank(emailInput) && !HelperUtil.isBlank(rowEmail)
-                    && rowEmail.equalsIgnoreCase(emailInput);
-            boolean phoneMatch = !HelperUtil.isBlank(phoneInput) && !HelperUtil.isBlank(rowPhone)
-                    && phonesMatch(phoneInput, rowPhone);
-            if (emailMatch || phoneMatch) {
-                matchedOtp = row;
-                break;
-            }
-        }
-
-        if (matchedOtp == null) {
+        Map<String, Object> matchedOtp = findMatchingOtp(parsed);
+        if (matchedOtp.isEmpty()) {
             throw new ApiException(401, "Invalid or expired verification code. Please request a new code.");
         }
-
         jdbc.update("UPDATE otp_codes SET consumed = 1 WHERE id = ?", matchedOtp.get("id"));
 
-        String otpEmail = HelperUtil.strOrNull(matchedOtp, "email");
-        String otpPhone = HelperUtil.strOrNull(matchedOtp, "phone");
-        String resolvedEmail = (otpEmail != null && !otpEmail.isBlank()) ? otpEmail : emailInput;
-        String resolvedPhone = (otpPhone != null && !otpPhone.isBlank()) ? otpPhone : phoneInput;
+        String resolvedEmail = firstNonBlank(HelperUtil.strOrNull(matchedOtp, KEY_EMAIL), parsed.emailInput());
+        String resolvedPhone = firstNonBlank(HelperUtil.strOrNull(matchedOtp, KEY_PHONE), parsed.phoneInput());
 
         Map<String, Object> user = findUserByContact(resolvedEmail, resolvedPhone);
-        if (user == null) {
-            if (!"login".equals(finalPurpose)) {
-                return Map.of("success", true, "verified", true, "message", "OTP verified successfully");
+        if (user.isEmpty()) {
+            if (!PURPOSE_LOGIN.equals(parsed.purpose())) {
+                return Map.of(KEY_SUCCESS, true, "verified", true, KEY_MESSAGE, "OTP verified successfully");
             }
             user = autoProvisionOtpPatient(
                     resolvedEmail != null ? resolvedEmail : "",
@@ -324,22 +241,22 @@ public class AuthService {
             );
         }
 
-        if (HelperUtil.toInt(user.get("is_active"), 0) == 0) {
-            throw new ApiException(401, "Account is inactive. Please contact your hospital administrator.");
+        if (HelperUtil.toInt(user.get(KEY_IS_ACTIVE), 0) == 0) {
+            throw new ApiException(401, ERR_ACCOUNT_INACTIVE);
         }
 
         String token = buildToken(user);
         audit.log(String.valueOf(user.get("id")), String.valueOf(user.get("name")), String.valueOf(user.get("role")),
-                "USER_OTP_LOGIN", "auth", "User " + user.get("email") + " logged in via OTP verification", "127.0.0.1");
+                "USER_OTP_LOGIN", "auth", USER_PREFIX + user.get(KEY_EMAIL) + " logged in via OTP verification", LOCAL_IP);
 
-        return Map.of("token", token, "user", stripPassword(user), "message", "Logged in successfully via OTP verification");
+        return Map.of(KEY_TOKEN, token, "user", stripPassword(user), KEY_MESSAGE, "Logged in successfully via OTP verification");
     }
 
     public Map<String, Object> getBiometricChallenge(String email) {
         return Map.of(
                 "challenge", HelperUtil.generateBiometricChallenge(),
                 "rp", Map.of("name", "Metropolitan Hospital HealthTech", "id", "localhost"),
-                "user", Map.of("email", email != null ? email : "")
+                "user", Map.of(KEY_EMAIL, email != null ? email : "")
         );
     }
 
@@ -347,11 +264,11 @@ public class AuthService {
         if (HelperUtil.isBlank(email)) throw new ApiException("Email is required for biometric authentication");
         String cleanEmail = email.toLowerCase().trim();
 
-        List<Map<String, Object>> users = jdbc.queryForList("SELECT * FROM users WHERE LOWER(email) = LOWER(?)", cleanEmail);
+        List<Map<String, Object>> users = jdbc.queryForList(SQL_USER_BY_EMAIL, cleanEmail);
         if (users.isEmpty()) throw new ApiException(401, "No account found matching email '" + email + "'");
         Map<String, Object> user = users.get(0);
-        if (HelperUtil.toInt(user.get("is_active"), 0) == 0) {
-            throw new ApiException(401, "Account is inactive. Please contact your hospital administrator.");
+        if (HelperUtil.toInt(user.get(KEY_IS_ACTIVE), 0) == 0) {
+            throw new ApiException(401, ERR_ACCOUNT_INACTIVE);
         }
 
         String userId = String.valueOf(user.get("id"));
@@ -367,10 +284,10 @@ public class AuthService {
 
         String token = buildToken(user);
         audit.log(userId, String.valueOf(user.get("name")), String.valueOf(user.get("role")),
-                "USER_BIOMETRIC_LOGIN", "auth", "User " + user.get("email") + " authenticated via Touch ID / Fingerprint sensor", "127.0.0.1");
+                "USER_BIOMETRIC_LOGIN", "auth", USER_PREFIX + user.get(KEY_EMAIL) + " authenticated via Touch ID / Fingerprint sensor", LOCAL_IP);
 
         return Map.of(
-                "token", token,
+                KEY_TOKEN, token,
                 "user", stripPassword(user),
                 "biometric", Map.of(
                         "verified", true,
@@ -382,7 +299,7 @@ public class AuthService {
 
     public Map<String, Object> registerBiometric(String userId, Map<String, Object> data) {
         Map<String, Object> user = getUserById(userId);
-        if (user == null) throw new ApiException(404, "User not found");
+        if (user.isEmpty()) throw new ApiException(404, ERR_USER_NOT_FOUND);
 
         String bioId = HelperUtil.generateId("BIO");
         String credId = HelperUtil.str(data, "credentialId", "fp-" + userId + "-" + (System.currentTimeMillis() % 10000));
@@ -396,18 +313,148 @@ public class AuthService {
                 """, bioId, userId, credId, deviceName, now);
 
         audit.log(userId, String.valueOf(user.get("name")), String.valueOf(user.get("role")),
-                "BIOMETRIC_ENROLLED", "auth", "Enrolled biometric fingerprint sensor (" + deviceName + ") for " + user.get("email"), "127.0.0.1");
+                "BIOMETRIC_ENROLLED", "auth", "Enrolled biometric fingerprint sensor (" + deviceName + ") for " + user.get(KEY_EMAIL), LOCAL_IP);
 
         return Map.of(
-                "success", true,
-                "message", "Fingerprint biometric sensor enrolled successfully",
+                KEY_SUCCESS, true,
+                KEY_MESSAGE, "Fingerprint biometric sensor enrolled successfully",
                 "credential", Map.of("id", bioId, "deviceName", deviceName, "enrolled_at", now)
         );
     }
 
+    private void linkOrCreatePatient(String userId, String email, String name, String phone, String now) {
+        List<Map<String, Object>> existingPats = jdbc.queryForList("SELECT id FROM patients WHERE LOWER(email) = LOWER(?)", email);
+        if (!existingPats.isEmpty()) {
+            jdbc.update("UPDATE patients SET user_id = ? WHERE id = ?", userId, existingPats.get(0).get("id"));
+            return;
+        }
+        String patId = HelperUtil.generateId("PAT");
+        String[] parts = name.split("\\s+", 2);
+        String firstName = parts.length > 0 ? parts[0] : name;
+        String lastName = parts.length > 1 ? parts[1] : "Patient";
+        jdbc.update("""
+                INSERT INTO patients (id, user_id, first_name, last_name, name, date_of_birth, gender, phone, email, status, created_at)
+                VALUES (?, ?, ?, ?, ?, '1990-01-01', 'Other', ?, ?, 'outpatient', ?)
+                """, patId, userId, firstName, lastName, name, phone, email, now);
+        billingService.createRegistrationInvoice(patId);
+    }
+
+    private OtpRequest parseOtpRequest(Map<String, Object> req) {
+        String identifier = HelperUtil.str(req, "identifier", "").trim();
+        String emailInput = HelperUtil.str(req, KEY_EMAIL, "").trim();
+        String phoneInput = HelperUtil.str(req, KEY_PHONE, "").trim();
+        String code = HelperUtil.str(req, "code", "").trim();
+        String purpose = HelperUtil.str(req, KEY_PURPOSE, PURPOSE_LOGIN).trim();
+        if (HelperUtil.isBlank(purpose)) {
+            purpose = PURPOSE_LOGIN;
+        }
+        if (!HelperUtil.isBlank(identifier)) {
+            if (looksLikeEmail(identifier) && HelperUtil.isBlank(emailInput)) {
+                emailInput = identifier;
+            } else if (!looksLikeEmail(identifier) && HelperUtil.isBlank(phoneInput)) {
+                phoneInput = identifier;
+            }
+        }
+        return new OtpRequest(emailInput, phoneInput, purpose, code);
+    }
+
+    private void validateSendOtpInput(OtpRequest parsed) {
+        if (HelperUtil.isBlank(parsed.emailInput()) && HelperUtil.isBlank(parsed.phoneInput())) {
+            throw new ApiException("Please enter your mobile number or email ID");
+        }
+        if (!HelperUtil.isBlank(parsed.emailInput()) && !looksLikeEmail(parsed.emailInput())) {
+            throw new ApiException("Please enter a valid email address");
+        }
+        if (!HelperUtil.isBlank(parsed.phoneInput()) && normalizePhoneDigits(parsed.phoneInput()).length() < 7) {
+            throw new ApiException("Please enter a valid mobile number (at least 7 digits)");
+        }
+    }
+
+    private String resolveTargetEmail(String emailInput, Map<String, Object> user) {
+        if (!HelperUtil.isBlank(emailInput)) {
+            return emailInput.toLowerCase().trim();
+        }
+        String accountEmail = user.isEmpty() ? null : HelperUtil.strOrNull(user, KEY_EMAIL);
+        return accountEmail != null ? accountEmail.toLowerCase().trim() : null;
+    }
+
+    private String resolveTargetPhone(String phoneInput, Map<String, Object> user) {
+        if (!HelperUtil.isBlank(phoneInput)) {
+            return phoneInput.trim();
+        }
+        return user.isEmpty() ? null : HelperUtil.strOrNull(user, KEY_PHONE);
+    }
+
+    private String resolveRecipientName(Map<String, Object> user, String dispatchEmail, String targetPhone) {
+        if (!user.isEmpty()) {
+            return String.valueOf(user.get("name"));
+        }
+        return !HelperUtil.isBlank(dispatchEmail) ? dispatchEmail : targetPhone;
+    }
+
+    private void logOtpRequest(Map<String, Object> user, String recipientName, String purpose, String targetDesc) {
+        String userId = user.isEmpty() ? null : String.valueOf(user.get("id"));
+        String role = user.isEmpty() ? "guest" : String.valueOf(user.get("role"));
+        audit.log(userId, recipientName, role, "OTP_REQUESTED", "auth",
+                "OTP generated for " + purpose + " (" + targetDesc + ")", LOCAL_IP);
+    }
+
+    private Map<String, Object> buildSendOtpResponse(
+            String code,
+            String targetDesc,
+            Map<String, Object> dispatchResult,
+            boolean liveSent,
+            String dispatchEmail,
+            String targetPhone
+    ) {
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put(KEY_SUCCESS, true);
+        res.put(KEY_MESSAGE, "Verification code sent to " + targetDesc);
+        if (exposeOtpCode || !liveSent) {
+            res.put("code", code);
+        }
+        res.put("demoMode", !liveSent);
+        res.put("liveSent", liveSent);
+        res.put("channels", dispatchResult.get("channels"));
+        res.put("expires_in_seconds", 300);
+        res.put(KEY_EMAIL, dispatchEmail);
+        res.put(KEY_PHONE, targetPhone);
+        res.put("emailMask", dispatchEmail != null ? maskEmail(dispatchEmail) : null);
+        res.put("phoneMask", targetPhone != null ? maskPhone(targetPhone) : null);
+        return res;
+    }
+
+    private Map<String, Object> findMatchingOtp(OtpRequest parsed) {
+        List<Map<String, Object>> candidates = jdbc.queryForList("""
+                SELECT * FROM otp_codes
+                WHERE code = ? AND purpose = ? AND consumed = 0 AND expires_at > ?
+                ORDER BY created_at DESC
+                """, parsed.code(), parsed.purpose(), HelperUtil.nowUtc());
+        for (Map<String, Object> row : candidates) {
+            if (matchesOtpContact(row, parsed.emailInput(), parsed.phoneInput())) {
+                return row;
+            }
+        }
+        return Map.of();
+    }
+
+    private boolean matchesOtpContact(Map<String, Object> row, String emailInput, String phoneInput) {
+        String rowEmail = HelperUtil.strOrNull(row, KEY_EMAIL);
+        String rowPhone = HelperUtil.strOrNull(row, KEY_PHONE);
+        boolean emailMatch = !HelperUtil.isBlank(emailInput) && !HelperUtil.isBlank(rowEmail)
+                && rowEmail.equalsIgnoreCase(emailInput);
+        boolean phoneMatch = !HelperUtil.isBlank(phoneInput) && !HelperUtil.isBlank(rowPhone)
+                && phonesMatch(phoneInput, rowPhone);
+        return emailMatch || phoneMatch;
+    }
+
+    private static String firstNonBlank(String primary, String fallback) {
+        return !HelperUtil.isBlank(primary) ? primary : fallback;
+    }
+
     private Map<String, Object> findUserByContact(String email, String phone) {
         if (!HelperUtil.isBlank(email)) {
-            List<Map<String, Object>> byEmail = jdbc.queryForList("SELECT * FROM users WHERE LOWER(email) = LOWER(?)", email.trim());
+            List<Map<String, Object>> byEmail = jdbc.queryForList(SQL_USER_BY_EMAIL, email.trim());
             if (!byEmail.isEmpty()) {
                 return byEmail.get(0);
             }
@@ -415,12 +462,12 @@ public class AuthService {
         if (!HelperUtil.isBlank(phone)) {
             List<Map<String, Object>> allWithPhone = jdbc.queryForList("SELECT * FROM users WHERE phone IS NOT NULL AND phone <> ''");
             for (Map<String, Object> candidate : allWithPhone) {
-                if (phonesMatch(phone, HelperUtil.strOrNull(candidate, "phone"))) {
+                if (phonesMatch(phone, HelperUtil.strOrNull(candidate, KEY_PHONE))) {
                     return candidate;
                 }
             }
         }
-        return null;
+        return Map.of();
     }
 
     private Map<String, Object> autoProvisionOtpPatient(String email, String phone) {
@@ -429,11 +476,10 @@ public class AuthService {
         String digits = normalizePhoneDigits(safePhone);
         String cleanEmail = !safeEmail.isBlank()
                 ? safeEmail.toLowerCase()
-                : "patient." + digits + "@otp.hospital.local";
-        String cleanPhone = safePhone;
+                : "patient." + digits + OTP_LOCAL_DOMAIN;
 
         String displayName;
-        if (!safeEmail.isBlank() && !cleanEmail.endsWith("@otp.hospital.local")) {
+        if (!safeEmail.isBlank() && !cleanEmail.endsWith(OTP_LOCAL_DOMAIN)) {
             String localPart = cleanEmail.substring(0, cleanEmail.indexOf('@')).replaceAll("[._-]+", " ").trim();
             displayName = localPart.isEmpty() ? "Patient User" : capitalizeWords(localPart);
         } else {
@@ -448,24 +494,19 @@ public class AuthService {
         jdbc.update("""
                 INSERT INTO users (id, email, password_hash, name, role, phone, is_active, created_at, updated_at)
                 VALUES (?, ?, ?, ?, 'patient', ?, 1, ?, ?)
-                """, userId, cleanEmail, passwordHash, displayName, cleanPhone, now, now);
+                """, userId, cleanEmail, passwordHash, displayName, safePhone, now, now);
 
-        String patId = HelperUtil.generateId("PAT");
-        String[] parts = displayName.split("\\s+", 2);
-        String firstName = parts.length > 0 ? parts[0] : displayName;
-        String lastName = parts.length > 1 ? parts[1] : "Patient";
-        jdbc.update("""
-                INSERT INTO patients (id, user_id, first_name, last_name, name, date_of_birth, gender, phone, email, status, created_at)
-                VALUES (?, ?, ?, ?, ?, '1990-01-01', 'Other', ?, ?, 'outpatient', ?)
-                """, patId, userId, firstName, lastName, displayName, cleanPhone, cleanEmail, now);
-        billingService.createRegistrationInvoice(patId);
-
-        List<Map<String, Object>> created = jdbc.queryForList("SELECT * FROM users WHERE id = ?", userId);
+        linkOrCreatePatient(userId, cleanEmail, displayName, safePhone, now);
+        List<Map<String, Object>> created = jdbc.queryForList(SQL_USER_BY_ID, userId);
         return created.get(0);
     }
 
     private static boolean looksLikeEmail(String value) {
-        return value != null && value.contains("@") && value.indexOf('@') > 0 && value.indexOf('@') < value.length() - 1;
+        if (value == null) {
+            return false;
+        }
+        int at = value.indexOf('@');
+        return at >= 1 && at < value.length() - 1;
     }
 
     private static String normalizePhoneDigits(String phone) {
@@ -529,7 +570,7 @@ public class AuthService {
     private String buildToken(Map<String, Object> user) {
         Map<String, Object> claims = new LinkedHashMap<>();
         claims.put("id", user.get("id"));
-        claims.put("email", user.get("email"));
+        claims.put(KEY_EMAIL, user.get(KEY_EMAIL));
         claims.put("name", user.get("name"));
         claims.put("role", user.get("role"));
         return jwtUtil.generateToken(claims);
@@ -537,7 +578,7 @@ public class AuthService {
 
     private Map<String, Object> stripPassword(Map<String, Object> user) {
         Map<String, Object> safe = new LinkedHashMap<>(user);
-        safe.remove("password_hash");
+        safe.remove(KEY_PASSWORD_HASH);
         return safe;
     }
 }

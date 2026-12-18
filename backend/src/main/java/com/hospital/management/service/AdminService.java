@@ -16,13 +16,23 @@ import java.util.Set;
 public class AdminService {
 
     private static final Set<String> ALLOWED_ROLES = Set.of("admin", "doctor", "staff", "patient", "accountant");
+    private static final String MODULE_ADMIN = "admin";
+    private static final String KEY_TOTAL = "total";
+    private static final String KEY_AVAILABLE = "available";
+    private static final String KEY_STATUS = "status";
+    private static final String KEY_WARD_TYPE = "ward_type";
+    private static final String KEY_DEPT_ID = "department_id";
+    private static final String KEY_DAILY_RATE = "daily_rate";
+    private static final String SQL_BED_BY_ID = "SELECT * FROM beds WHERE id = ?";
 
     private final JdbcTemplate jdbc;
     private final AuditService audit;
+    private final EntityLookupService lookup;
 
-    public AdminService(JdbcTemplate jdbc, AuditService audit) {
+    public AdminService(JdbcTemplate jdbc, AuditService audit, EntityLookupService lookup) {
         this.jdbc = jdbc;
         this.audit = audit;
+        this.lookup = lookup;
     }
 
     public Map<String, Object> getOverview() {
@@ -54,7 +64,7 @@ public class AdminService {
                 FROM beds
                 """);
 
-        long bedTotal = HelperUtil.toLong(bedStats.get("total"), 0);
+        long bedTotal = HelperUtil.toLong(bedStats.get(KEY_TOTAL), 0);
         long bedOccupied = HelperUtil.toLong(bedStats.get("occupied"), 0);
         double occupancyRate = bedTotal > 0 ? Math.round(((double) bedOccupied / bedTotal) * 1000.0) / 10.0 : 0.0;
 
@@ -82,26 +92,26 @@ public class AdminService {
 
         Map<String, Object> metrics = new LinkedHashMap<>();
         metrics.put("patients", Map.of(
-                "total", HelperUtil.toLong(patientStats.get("total"), 0),
+                KEY_TOTAL, HelperUtil.toLong(patientStats.get(KEY_TOTAL), 0),
                 "admitted", HelperUtil.toLong(patientStats.get("admitted"), 0),
                 "outpatient", HelperUtil.toLong(patientStats.get("outpatient"), 0)
         ));
         metrics.put("doctors", Map.of(
-                "total", HelperUtil.toLong(doctorStats.get("total"), 0),
-                "available", HelperUtil.toLong(doctorStats.get("available"), 0),
+                KEY_TOTAL, HelperUtil.toLong(doctorStats.get(KEY_TOTAL), 0),
+                KEY_AVAILABLE, HelperUtil.toLong(doctorStats.get(KEY_AVAILABLE), 0),
                 "in_consultation", HelperUtil.toLong(doctorStats.get("in_consultation"), 0)
         ));
         metrics.put("staff_total", staffCount != null ? staffCount : 0L);
         metrics.put("departments_total", departmentCount != null ? departmentCount : 0L);
         metrics.put("beds", Map.of(
-                "total", bedTotal,
+                KEY_TOTAL, bedTotal,
                 "occupied", bedOccupied,
-                "available", HelperUtil.toLong(bedStats.get("available"), 0),
+                KEY_AVAILABLE, HelperUtil.toLong(bedStats.get(KEY_AVAILABLE), 0),
                 "maintenance", HelperUtil.toLong(bedStats.get("maintenance"), 0),
                 "occupancy_rate", occupancyRate
         ));
         metrics.put("today_appointments", Map.of(
-                "total", HelperUtil.toLong(todayApts.get("total"), 0),
+                KEY_TOTAL, HelperUtil.toLong(todayApts.get(KEY_TOTAL), 0),
                 "completed", HelperUtil.toLong(todayApts.get("completed"), 0),
                 "in_progress", HelperUtil.toLong(todayApts.get("in_progress"), 0),
                 "confirmed", HelperUtil.toLong(todayApts.get("confirmed"), 0),
@@ -119,18 +129,9 @@ public class AdminService {
     public List<Map<String, Object>> getAuditLogs(Map<String, String> filters) {
         StringBuilder sql = new StringBuilder("SELECT * FROM audit_logs WHERE 1=1");
         List<Object> params = new ArrayList<>();
-        if (!HelperUtil.isBlank(filters.get("module"))) {
-            sql.append(" AND module = ?");
-            params.add(filters.get("module"));
-        }
-        if (!HelperUtil.isBlank(filters.get("action"))) {
-            sql.append(" AND action = ?");
-            params.add(filters.get("action"));
-        }
-        if (!HelperUtil.isBlank(filters.get("user_id"))) {
-            sql.append(" AND user_id = ?");
-            params.add(filters.get("user_id"));
-        }
+        HelperUtil.addEq(sql, params, "module", filters.get("module"));
+        HelperUtil.addEq(sql, params, "action", filters.get("action"));
+        HelperUtil.addEq(sql, params, "user_id", filters.get("user_id"));
         int limit = HelperUtil.toInt(filters.get("limit"), 50);
         sql.append(" ORDER BY created_at DESC LIMIT ?");
         params.add(limit);
@@ -156,25 +157,16 @@ public class AdminService {
                 }
             }
         }
-        audit.log(user, "SETTINGS_UPDATED", "admin", "Hospital general settings updated");
+        audit.log(user, "SETTINGS_UPDATED", MODULE_ADMIN, "Hospital general settings updated");
         return getSettings();
     }
 
     public List<Map<String, Object>> getBeds(Map<String, String> filters) {
         StringBuilder sql = new StringBuilder("SELECT * FROM beds WHERE 1=1");
         List<Object> params = new ArrayList<>();
-        if (!HelperUtil.isBlank(filters.get("status"))) {
-            sql.append(" AND status = ?");
-            params.add(filters.get("status"));
-        }
-        if (!HelperUtil.isBlank(filters.get("ward_type"))) {
-            sql.append(" AND ward_type = ?");
-            params.add(filters.get("ward_type"));
-        }
-        if (!HelperUtil.isBlank(filters.get("department_id"))) {
-            sql.append(" AND department_id = ?");
-            params.add(filters.get("department_id"));
-        }
+        HelperUtil.addEq(sql, params, KEY_STATUS, filters.get(KEY_STATUS));
+        HelperUtil.addEq(sql, params, KEY_WARD_TYPE, filters.get(KEY_WARD_TYPE));
+        HelperUtil.addEq(sql, params, KEY_DEPT_ID, filters.get(KEY_DEPT_ID));
         sql.append(" ORDER BY room_number ASC, bed_number ASC");
         return jdbc.queryForList(sql.toString(), params.toArray());
     }
@@ -185,14 +177,10 @@ public class AdminService {
         if (HelperUtil.isBlank(roomNumber) || HelperUtil.isBlank(bedNumber)) {
             throw new ApiException("Room number and bed number are required");
         }
-        String deptId = HelperUtil.strOrNull(data, "department_id");
-        String deptName = null;
-        if (!HelperUtil.isBlank(deptId)) {
-            List<Map<String, Object>> depts = jdbc.queryForList("SELECT name FROM departments WHERE id = ?", deptId);
-            if (!depts.isEmpty()) deptName = String.valueOf(depts.get(0).get("name"));
-        }
-        String wardType = HelperUtil.str(data, "ward_type", "General");
-        double rate = HelperUtil.toDouble(data.get("daily_rate"), 150.0);
+        String deptId = HelperUtil.strOrNull(data, KEY_DEPT_ID);
+        String deptName = lookup.resolveDepartmentName(deptId, false);
+        String wardType = HelperUtil.str(data, KEY_WARD_TYPE, "General");
+        double rate = HelperUtil.toDouble(data.get(KEY_DAILY_RATE), 150.0);
         String bedId = HelperUtil.generateId("BED");
 
         jdbc.update("""
@@ -200,22 +188,22 @@ public class AdminService {
                 VALUES (?, ?, ?, ?, ?, ?, 'available', ?)
                 """, bedId, roomNumber, bedNumber, deptId, deptName, wardType, rate);
 
-        audit.log(user, "BED_CREATED", "admin", "Bed " + roomNumber + "-" + bedNumber + " created in " + wardType);
-        return jdbc.queryForMap("SELECT * FROM beds WHERE id = ?", bedId);
+        audit.log(user, "BED_CREATED", MODULE_ADMIN, "Bed " + roomNumber + "-" + bedNumber + " created in " + wardType);
+        return jdbc.queryForMap(SQL_BED_BY_ID, bedId);
     }
 
     public Map<String, Object> updateBed(String id, Map<String, Object> data, AuthUser user) {
-        List<Map<String, Object>> list = jdbc.queryForList("SELECT * FROM beds WHERE id = ?", id);
+        List<Map<String, Object>> list = jdbc.queryForList(SQL_BED_BY_ID, id);
         if (list.isEmpty()) throw new ApiException(404, "Bed '" + id + "' not found");
         Map<String, Object> bed = list.get(0);
 
-        String status = data.containsKey("status") && data.get("status") != null ? String.valueOf(data.get("status")) : String.valueOf(bed.get("status"));
-        double rate = data.containsKey("daily_rate") && data.get("daily_rate") != null ? HelperUtil.toDouble(data.get("daily_rate"), 150.0) : HelperUtil.toDouble(bed.get("daily_rate"), 150.0);
-        String wardType = data.containsKey("ward_type") && data.get("ward_type") != null ? String.valueOf(data.get("ward_type")) : String.valueOf(bed.get("ward_type"));
+        String status = nonNullString(data, bed, KEY_STATUS);
+        double rate = HelperUtil.toDouble(nonNullValue(data, bed, KEY_DAILY_RATE), 150.0);
+        String wardType = nonNullString(data, bed, KEY_WARD_TYPE);
 
         jdbc.update("UPDATE beds SET status = ?, daily_rate = ?, ward_type = ? WHERE id = ?", status, rate, wardType, id);
-        audit.log(user, "BED_UPDATED", "admin", "Bed " + bed.get("room_number") + "-" + bed.get("bed_number") + " updated status to " + status);
-        return jdbc.queryForMap("SELECT * FROM beds WHERE id = ?", id);
+        audit.log(user, "BED_UPDATED", MODULE_ADMIN, "Bed " + bed.get("room_number") + "-" + bed.get("bed_number") + " updated status to " + status);
+        return jdbc.queryForMap(SQL_BED_BY_ID, id);
     }
 
     public List<Map<String, Object>> getUsers() {
@@ -254,7 +242,7 @@ public class AdminService {
                 VALUES (?, ?, ?, 'Hospital Biometric Terminal', ?)
                 """, HelperUtil.generateId("BIO"), userId, "fp-" + userId, now);
 
-        audit.log(adminUser, "ADMIN_USER_CREATED", "admin", "Administrator created new user " + email + " with role '" + role + "'");
+        audit.log(adminUser, "ADMIN_USER_CREATED", MODULE_ADMIN, "Administrator created new user " + email + " with role '" + role + "'");
         return jdbc.queryForMap("SELECT id, email, name, role, phone, is_active, created_at FROM users WHERE id = ?", userId);
     }
 
@@ -270,9 +258,17 @@ public class AdminService {
         int flag = isActive ? 1 : 0;
         jdbc.update("UPDATE users SET is_active = ?, updated_at = ? WHERE id = ?", flag, HelperUtil.nowUtc(), userId);
 
-        audit.log(currentUser, isActive ? "USER_ACTIVATED" : "USER_DEACTIVATED", "admin",
+        audit.log(currentUser, isActive ? "USER_ACTIVATED" : "USER_DEACTIVATED", MODULE_ADMIN,
                 "User account " + targetUser.get("email") + (isActive ? " activated" : " deactivated"));
 
         return Map.of("success", true, "is_active", flag);
+    }
+
+    private static Object nonNullValue(Map<String, Object> data, Map<String, Object> existing, String key) {
+        return data.containsKey(key) && data.get(key) != null ? data.get(key) : existing.get(key);
+    }
+
+    private static String nonNullString(Map<String, Object> data, Map<String, Object> existing, String key) {
+        return String.valueOf(nonNullValue(data, existing, key));
     }
 }
