@@ -144,12 +144,12 @@ variable "jwt_secret" {
 
 variable "otp_expose_code" {
   type    = bool
-  default = false
+  default = true
 }
 
 variable "otp_require_live_delivery" {
   type    = bool
-  default = true
+  default = false
 }
 
 variable "otp_default_country_code" {

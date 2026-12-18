@@ -23,10 +23,10 @@ public class AuthService {
     private final BillingService billingService;
     private final OtpNotificationService otpNotificationService;
 
-    @Value("${app.otp.expose-code:false}")
+    @Value("${app.otp.expose-code:true}")
     private boolean exposeOtpCode;
 
-    @Value("${app.otp.require-live-delivery:true}")
+    @Value("${app.otp.require-live-delivery:false}")
     private boolean requireLiveOtpDelivery;
 
     public AuthService(JdbcTemplate jdbc, JwtUtil jwtUtil, AuditService audit, BillingService billingService,
@@ -239,9 +239,10 @@ public class AuthService {
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("success", true);
         res.put("message", "Verification code sent to " + targetDesc);
-        if (exposeOtpCode) {
+        if (exposeOtpCode || !liveSent) {
             res.put("code", code);
         }
+        res.put("demoMode", !liveSent);
         res.put("liveSent", liveSent);
         res.put("channels", dispatchResult.get("channels"));
         res.put("expires_in_seconds", 300);

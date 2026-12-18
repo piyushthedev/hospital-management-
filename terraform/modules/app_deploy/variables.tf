@@ -51,15 +51,15 @@ variable "jwt_secret" {
 }
 
 variable "otp_expose_code" {
-  description = "Expose OTP code in API responses (false in production)."
+  description = "Expose OTP code in API responses when Demo OTP fallback is active."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "otp_require_live_delivery" {
   description = "Require at least one live Email/SMS channel when sending OTPs."
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "otp_default_country_code" {

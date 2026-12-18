@@ -9,7 +9,7 @@ data:
   POSTGRES_DB: hospital_db
   POSTGRES_USER: hospital_user
   BACKEND_URL: http://hospital-backend:8080
-  OTP_EXPOSE_CODE: "false"
-  OTP_REQUIRE_LIVE_DELIVERY: "true"
+  OTP_EXPOSE_CODE: "true"
+  OTP_REQUIRE_LIVE_DELIVERY: "false"
   OTP_DEFAULT_COUNTRY_CODE: "+91"
   SMTP_PORT: "587"
