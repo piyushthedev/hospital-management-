@@ -496,7 +496,7 @@ public class AuthService {
     private static String maskPhone(String phone) {
         if (phone == null || phone.isBlank()) return null;
         String trimmed = phone.trim();
-        String digits = normalizePhoneDigits(trimmed);
+        String digits = trimmed.replaceAll("\\D", "");
         if (digits.length() < 4) return trimmed;
         String last4 = digits.substring(digits.length() - 4);
         if (trimmed.contains("(") && trimmed.contains(")")) {
