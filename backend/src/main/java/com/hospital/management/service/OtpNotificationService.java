@@ -52,6 +52,12 @@ public class OtpNotificationService {
     @Value("${OTP_DEFAULT_COUNTRY_CODE:+91}")
     private String defaultCountryCode;
 
+    @Value("${TWILIO_API_BASE_URL:https://api.twilio.com}")
+    private String twilioApiBaseUrl;
+
+    @Value("${FAST2SMS_API_URL:https://www.fast2sms.com/dev/bulkV2}")
+    private String fast2SmsApiUrl;
+
     public Map<String, Object> dispatchOtp(String email, String phone, String code, String recipientName) {
         Map<String, Object> channels = new LinkedHashMap<>();
         boolean anyLiveSent = false;
@@ -134,7 +140,7 @@ public class OtpNotificationService {
             String basicAuth = Base64.getEncoder().encodeToString((twilioSid + ":" + twilioToken).getBytes(StandardCharsets.UTF_8));
             return sendFormPost(
                     info,
-                    "https://api.twilio.com/2010-04-01/Accounts/" + twilioSid + "/Messages.json",
+                    twilioApiBaseUrl + "/2010-04-01/Accounts/" + twilioSid + "/Messages.json",
                     "Authorization",
                     "Basic " + basicAuth,
                     form,
@@ -151,7 +157,7 @@ public class OtpNotificationService {
                     + "&language=english&flash=0&numbers=" + URLEncoder.encode(local10, StandardCharsets.UTF_8);
             return sendFormPost(
                     info,
-                    "https://www.fast2sms.com/dev/bulkV2",
+                    fast2SmsApiUrl,
                     "authorization",
                     fast2SmsApiKey,
                     form,

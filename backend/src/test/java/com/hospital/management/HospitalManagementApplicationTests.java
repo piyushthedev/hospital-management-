@@ -5,11 +5,15 @@ import com.hospital.management.security.AuthUser;
 import com.hospital.management.security.JwtUtil;
 import com.hospital.management.security.ScryptUtil;
 import com.hospital.management.service.*;
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
@@ -230,5 +234,70 @@ class HospitalManagementApplicationTests {
         assertFalse(payments.isEmpty());
 
         billingService.deletePaymentMethod((String) addedUpi.get("id"), patientUser);
+    }
+
+    @Test
+    void otpNotificationChannelsAndAuthValidation() throws Exception {
+        HttpServer mockSms = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        int port = mockSms.getAddress().getPort();
+        mockSms.createContext("/2010-04-01/Accounts/AC_TEST/Messages.json", ex -> {
+            byte[] ok = "{\"sid\":\"SM1\"}".getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(201, ok.length);
+            ex.getResponseBody().write(ok);
+            ex.close();
+        });
+        mockSms.createContext("/fast2sms", ex -> {
+            byte[] fail = "{\"return\":false}".getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(400, fail.length);
+            ex.getResponseBody().write(fail);
+            ex.close();
+        });
+        mockSms.start();
+
+        OtpNotificationService svc = new OtpNotificationService();
+        try {
+            ReflectionTestUtils.setField(svc, "defaultCountryCode", "+91");
+            ReflectionTestUtils.setField(svc, "smtpHost", "127.0.0.1");
+            ReflectionTestUtils.setField(svc, "smtpPort", 1);
+            ReflectionTestUtils.setField(svc, "smtpUser", "u@hospital.org");
+            ReflectionTestUtils.setField(svc, "smtpPass", "secret");
+            ReflectionTestUtils.setField(svc, "smtpFrom", "noreply@hospital.org");
+            ReflectionTestUtils.setField(svc, "twilioSid", "AC_TEST");
+            ReflectionTestUtils.setField(svc, "twilioToken", "TOK_TEST");
+            ReflectionTestUtils.setField(svc, "twilioFrom", "+15550001111");
+            ReflectionTestUtils.setField(svc, "twilioApiBaseUrl", "http://127.0.0.1:" + port);
+
+            @SuppressWarnings("unchecked")
+            Map<String, Object> twilioRes = svc.dispatchOtp("admin@hospital.org", "7079543041", "654321", "Admin");
+            assertTrue((Boolean) twilioRes.get("liveSent"));
+            @SuppressWarnings("unchecked")
+            Map<String, Object> channels = (Map<String, Object>) twilioRes.get("channels");
+            assertEquals("failed", ((Map<?, ?>) channels.get("email")).get("status"));
+            assertEquals("sent", ((Map<?, ?>) channels.get("sms")).get("status"));
+
+            // Switch from Twilio to Fast2SMS failure branch
+            ReflectionTestUtils.setField(svc, "twilioSid", "");
+            ReflectionTestUtils.setField(svc, "fast2SmsApiKey", "KEY_TEST");
+            ReflectionTestUtils.setField(svc, "fast2SmsApiUrl", "http://127.0.0.1:" + port + "/fast2sms");
+            Map<String, Object> fastRes = svc.dispatchOtp(null, "+919876543210", "123456", "Guest");
+            assertFalse((Boolean) fastRes.get("liveSent"));
+        } finally {
+            mockSms.stop(0);
+        }
+
+        // Auth validation and non-login OTP + biometric enrollment branches
+        assertThrows(ApiException.class, () -> authService.sendOtp(Map.of("identifier", "", "purpose", "login")));
+        assertThrows(ApiException.class, () -> authService.sendOtp(Map.of("email", "not-an-email", "purpose", "login")));
+        assertThrows(ApiException.class, () -> authService.sendOtp(Map.of("phone", "123", "purpose", "login")));
+        assertThrows(ApiException.class, () -> authService.verifyOtp(Map.of("email", "admin@hospital.org", "code", "000000")));
+
+        Map<String, Object> regOtp = authService.sendOtp("pending.verify@example.com", "register");
+        Map<String, Object> regVerified = authService.verifyOtp("pending.verify@example.com", String.valueOf(regOtp.get("code")), "register");
+        assertEquals(true, regVerified.get("verified"));
+
+        Map<String, Object> bioReg = authService.registerBiometric("USR-ADMIN", Map.of("deviceName", "MacBook Touch ID"));
+        assertEquals(true, bioReg.get("success"));
+        assertNotNull(authService.getBiometricChallenge("admin@hospital.org").get("challenge"));
+        assertNotNull(HelperUtil.generateBiometricChallenge());
     }
 }

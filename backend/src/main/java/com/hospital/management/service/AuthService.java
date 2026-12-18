@@ -499,8 +499,10 @@ public class AuthService {
         String digits = trimmed.replaceAll("\\D", "");
         if (digits.length() < 4) return trimmed;
         String last4 = digits.substring(digits.length() - 4);
-        if (trimmed.contains("(") && trimmed.contains(")")) {
-            return trimmed.replaceAll("(\\+?\\d{0,3}\\s*\\(\\d{3}\\)\\s*)\\d{3}-(\\d{4})", "$1***-$2");
+        int parenClose = trimmed.indexOf(')');
+        if (trimmed.contains("(") && parenClose > 0 && parenClose + 1 < trimmed.length()) {
+            String prefix = trimmed.substring(0, parenClose + 1).trim();
+            return prefix + " ***-" + last4;
         }
         return "***-***-" + last4;
     }
