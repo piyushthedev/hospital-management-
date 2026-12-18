@@ -10,6 +10,16 @@ pipeline {
 
     parameters {
         booleanParam(
+            name: 'RUN_SONARQUBE',
+            defaultValue: true,
+            description: 'Run SonarQube code quality and JaCoCo coverage analysis'
+        )
+        string(
+            name: 'SONAR_HOST_URL',
+            defaultValue: 'http://127.0.0.1:9000/sonar',
+            description: 'SonarQube server base URL'
+        )
+        booleanParam(
             name: 'DEPLOY_WITH_TERRAFORM',
             defaultValue: false,
             description: 'Run Terraform plan and apply after all tests and builds succeed'
@@ -66,6 +76,34 @@ pipeline {
                     sh '''
                         chmod +x mvnw
                         ./mvnw -B clean verify
+                    '''
+                }
+            }
+        }
+
+        stage('SonarQube Analysis') {
+            when {
+                expression { return params.RUN_SONARQUBE }
+            }
+            steps {
+                echo "Running SonarQube analysis against ${params.SONAR_HOST_URL}"
+
+                dir('backend') {
+                    sh '''
+                        set -eu
+                        if ! curl -fsS "${SONAR_HOST_URL}/api/system/status" >/dev/null 2>&1; then
+                            echo "SonarQube server not reachable at ${SONAR_HOST_URL}; skipping scan."
+                            exit 0
+                        fi
+                        TOKEN_ARG=""
+                        if [ -n "${SONAR_TOKEN:-}" ]; then
+                            TOKEN_ARG="-Dsonar.token=${SONAR_TOKEN}"
+                        fi
+                        ./mvnw -B sonar:sonar \
+                            -Dsonar.projectKey=hospital-management-system \
+                            -Dsonar.projectName="Hospital Management System" \
+                            -Dsonar.host.url="${SONAR_HOST_URL}" \
+                            ${TOKEN_ARG}
                     '''
                 }
             }
