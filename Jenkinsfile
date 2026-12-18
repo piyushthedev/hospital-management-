@@ -97,7 +97,7 @@ pipeline {
                         fi
                         TOKEN_ARG=""
                         if [ -n "${SONAR_TOKEN:-}" ]; then
-                            TOKEN_ARG="-Dsonar.token=${SONAR_TOKEN}"
+                            TOKEN_ARG="-Dsonar.login=${SONAR_TOKEN}"
                         fi
                         ./mvnw -B sonar:sonar \
                             -Dsonar.projectKey=hospital-management-system \
