@@ -331,7 +331,8 @@ class HospitalApiCoverageTests {
         String aptId = String.valueOf(apt.get("id"));
         assertEquals("2027-03-15", appointmentService.reschedule(aptId, Map.of("appointment_date", "2027-03-15", "time_slot", "10:00 AM - 10:30 AM"), ADMIN).get("appointment_date"));
         assertEquals("cancelled", appointmentService.cancel(aptId, "Patient requested", ADMIN).get("status"));
-        assertThrows(ApiException.class, () -> appointmentService.updateStatus(aptId, "invalid_status", Map.of(), ADMIN));
+        Map<String, Object> emptyExtras = Map.of();
+        assertThrows(ApiException.class, () -> appointmentService.updateStatus(aptId, "invalid_status", emptyExtras, ADMIN));
 
         // Lab test + order + delete
         Map<String, Object> labTest = labService.createTest(Map.of("name", "Vitamin D " + suffix, "code", "VITD" + suffix, "price", 80), ADMIN);
