@@ -6,6 +6,7 @@ This directory provides modular Terraform automation for **Oracle Cloud Infrastr
 - `modules/app_deploy/`: Reusable Terraform module that writes `/etc/hospital-management.env`, updates code from Git, builds the Spring Boot JAR, configures Nginx, restarts systemd units, and verifies `/api/health`.
 - `app/`: Lightweight deployment root module targeting an existing Ubuntu VM (such as `129.225.67.7`) over SSH — requires **no OCI API keys**.
 - `oci/`: Full OCI Infrastructure-as-Code root module that provisions VCN, Internet Gateway, Route Table, Security List (`22`, `80`, `443`), Subnet, `VM.Standard.E5.Flex` Ubuntu instance + `cloud-init`, and invokes `modules/app_deploy`.
+- `oke/`: Oracle Container Engine for Kubernetes (OKE) Terraform root module that provisions an isolated VCN (public API/LoadBalancer subnets + NAT/Service-gateway private worker subnet), OKE `ENHANCED_CLUSTER`, `VM.Standard.E5.Flex` worker node pool, and `kubeconfig` instructions for [k8s/](../k8s/README.md).
 
 ---
 

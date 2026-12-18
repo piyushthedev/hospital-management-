@@ -41,3 +41,7 @@ scratch/
 *.tfvars
 !terraform.tfvars.example
 tfplan
+
+# Kubernetes secret manifests
+k8s/secret.yaml
+k8s/*-secret.yaml

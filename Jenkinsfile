@@ -82,7 +82,7 @@ pipeline {
                             exit 0
                         fi
                         terraform fmt -check -recursive
-                        for dir in app oci; do
+                        for dir in app oci oke; do
                             echo "Validating terraform/${dir}..."
                             (
                                 cd "$dir"
