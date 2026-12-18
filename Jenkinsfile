@@ -14,6 +14,11 @@ pipeline {
             defaultValue: true,
             description: 'Run SonarQube code quality and JaCoCo coverage analysis'
         )
+        booleanParam(
+            name: 'RUN_TRIVY',
+            defaultValue: true,
+            description: 'Run Trivy security scan for vulnerabilities, IaC misconfigurations, and secrets'
+        )
         string(
             name: 'SONAR_HOST_URL',
             defaultValue: 'http://127.0.0.1:9000/sonar',
@@ -45,7 +50,7 @@ pipeline {
 
         stage('Check Environment') {
             steps {
-                echo 'Checking Java, Node.js, and Terraform versions'
+                echo 'Checking Java, Node.js, Terraform, and Trivy versions'
 
                 sh '''
                     java -version
@@ -55,6 +60,11 @@ pipeline {
                         terraform version
                     else
                         echo "terraform CLI not installed on this agent (skipping apply unless provided)"
+                    fi
+                    if command -v trivy >/dev/null 2>&1; then
+                        trivy --version
+                    else
+                        echo "trivy CLI not installed on this agent"
                     fi
                 '''
             }
@@ -134,12 +144,32 @@ pipeline {
             }
         }
 
+        stage('Trivy Security Scan') {
+            when {
+                expression { return params.RUN_TRIVY != false }
+            }
+            steps {
+                echo 'Running Trivy vulnerability, IaC misconfiguration, and secret scan'
+
+                sh '''
+                    set -eu
+                    if ! command -v trivy >/dev/null 2>&1; then
+                        echo "trivy CLI not found on agent; skipping scan"
+                        exit 0
+                    fi
+                    trivy fs --scanners vuln,misconfig,secret --severity HIGH,CRITICAL --format json --output trivy-report.json .
+                    trivy fs --scanners vuln,misconfig,secret --severity HIGH,CRITICAL --exit-code 1 .
+                '''
+            }
+        }
+
         stage('Archive Build') {
             steps {
-                echo 'Archiving Spring Boot JAR'
+                echo 'Archiving Spring Boot JAR and security reports'
 
                 archiveArtifacts(
-                    artifacts: 'backend/target/*.jar',
+                    artifacts: 'backend/target/*.jar, trivy-report.json',
+                    allowEmptyArchive: true,
                     fingerprint: true
                 )
             }

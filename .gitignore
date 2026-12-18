@@ -45,3 +45,6 @@ tfplan
 # Kubernetes secret manifests
 k8s/secret.yaml
 k8s/*-secret.yaml
+
+# Security scan reports
+trivy-report.json
