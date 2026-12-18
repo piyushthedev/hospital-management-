@@ -313,13 +313,13 @@ class HospitalManagementApplicationTests {
 
         // Auto-provision patient via phone OTP login (exercises maskPhone + phone auto-provisioning)
         Map<String, Object> phoneOtp = authService.sendOtp(Map.of("phone", "+917079543041", "purpose", "login"));
-        assertNotNull(phoneOtp.get("maskedTarget"));
+        assertNotNull(phoneOtp.get("phoneMask"));
         Map<String, Object> phoneLogin = authService.verifyOtp(Map.of("phone", "+917079543041", "code", String.valueOf(phoneOtp.get("code")), "purpose", "login"));
         assertNotNull(phoneLogin.get("token"));
 
         // Auto-provision patient via email OTP login (exercises maskEmail + email auto-provisioning)
         Map<String, Object> emailOtp = authService.sendOtp(Map.of("email", "otp.patient@example.com", "purpose", "login"));
-        assertNotNull(emailOtp.get("maskedTarget"));
+        assertNotNull(emailOtp.get("emailMask"));
         Map<String, Object> emailLogin = authService.verifyOtp(Map.of("email", "otp.patient@example.com", "code", String.valueOf(emailOtp.get("code")), "purpose", "login"));
         assertNotNull(emailLogin.get("token"));
 
