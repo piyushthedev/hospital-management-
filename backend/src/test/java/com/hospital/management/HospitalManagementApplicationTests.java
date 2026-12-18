@@ -252,6 +252,12 @@ class HospitalManagementApplicationTests {
             ex.getResponseBody().write(fail);
             ex.close();
         });
+        mockSms.createContext("/fast2sms-ok", ex -> {
+            byte[] ok = "{\"return\":true}".getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(200, ok.length);
+            ex.getResponseBody().write(ok);
+            ex.close();
+        });
         mockSms.start();
 
         OtpNotificationService svc = new OtpNotificationService();
@@ -275,12 +281,22 @@ class HospitalManagementApplicationTests {
             assertEquals("failed", ((Map<?, ?>) channels.get("email")).get("status"));
             assertEquals("sent", ((Map<?, ?>) channels.get("sms")).get("status"));
 
+            // Twilio unreachable branch (empty recipientName fallback & catch branch)
+            ReflectionTestUtils.setField(svc, "twilioApiBaseUrl", "http://127.0.0.1:1");
+            Map<String, Object> twilioErr = svc.dispatchOtp(null, "9876543210", "112233", "");
+            assertFalse((Boolean) twilioErr.get("liveSent"));
+
             // Switch from Twilio to Fast2SMS failure branch
             ReflectionTestUtils.setField(svc, "twilioSid", "");
             ReflectionTestUtils.setField(svc, "fast2SmsApiKey", "KEY_TEST");
             ReflectionTestUtils.setField(svc, "fast2SmsApiUrl", "http://127.0.0.1:" + port + "/fast2sms");
             Map<String, Object> fastRes = svc.dispatchOtp(null, "+919876543210", "123456", "Guest");
             assertFalse((Boolean) fastRes.get("liveSent"));
+
+            // Fast2SMS 200 OK branch
+            ReflectionTestUtils.setField(svc, "fast2SmsApiUrl", "http://127.0.0.1:" + port + "/fast2sms-ok");
+            Map<String, Object> fastOk = svc.dispatchOtp(null, "+919876543210", "123456", "Guest");
+            assertTrue((Boolean) fastOk.get("liveSent"));
         } finally {
             mockSms.stop(0);
         }
@@ -294,6 +310,21 @@ class HospitalManagementApplicationTests {
         Map<String, Object> regOtp = authService.sendOtp("pending.verify@example.com", "register");
         Map<String, Object> regVerified = authService.verifyOtp("pending.verify@example.com", String.valueOf(regOtp.get("code")), "register");
         assertEquals(true, regVerified.get("verified"));
+
+        // Auto-provision patient via phone OTP login (exercises maskPhone + phone auto-provisioning)
+        Map<String, Object> phoneOtp = authService.sendOtp(Map.of("phone", "+917079543041", "purpose", "login"));
+        assertNotNull(phoneOtp.get("maskedTarget"));
+        Map<String, Object> phoneLogin = authService.verifyOtp(Map.of("phone", "+917079543041", "code", String.valueOf(phoneOtp.get("code")), "purpose", "login"));
+        assertNotNull(phoneLogin.get("token"));
+
+        // Auto-provision patient via email OTP login (exercises maskEmail + email auto-provisioning)
+        Map<String, Object> emailOtp = authService.sendOtp(Map.of("email", "otp.patient@example.com", "purpose", "login"));
+        assertNotNull(emailOtp.get("maskedTarget"));
+        Map<String, Object> emailLogin = authService.verifyOtp(Map.of("email", "otp.patient@example.com", "code", String.valueOf(emailOtp.get("code")), "purpose", "login"));
+        assertNotNull(emailLogin.get("token"));
+
+        assertEquals(4, HelperUtil.generateOtp(4).length());
+        assertEquals(6, HelperUtil.generateOtp(6).length());
 
         Map<String, Object> bioReg = authService.registerBiometric("USR-ADMIN", Map.of("deviceName", "MacBook Touch ID"));
         assertEquals(true, bioReg.get("success"));
