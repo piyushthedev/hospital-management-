@@ -199,10 +199,10 @@ public class AuthService {
         String accountEmail = user != null ? HelperUtil.strOrNull(user, "email") : null;
         String accountPhone = user != null ? HelperUtil.strOrNull(user, "phone") : null;
 
-        String targetEmail = !HelperUtil.isBlank(emailInput)
+        String targetEmail = (emailInput != null && !emailInput.isBlank())
                 ? emailInput.toLowerCase().trim()
                 : (accountEmail != null ? accountEmail.toLowerCase().trim() : null);
-        String targetPhone = !HelperUtil.isBlank(phoneInput)
+        String targetPhone = (phoneInput != null && !phoneInput.isBlank())
                 ? phoneInput.trim()
                 : accountPhone;
 
@@ -227,8 +227,8 @@ public class AuthService {
                 user != null ? String.valueOf(user.get("role")) : "guest",
                 "OTP_REQUESTED", "auth", "OTP generated for " + finalPurpose + " (" + targetDesc + ")", "127.0.0.1");
 
-        String emailMask = maskEmail(dispatchEmail);
-        String phoneMask = maskPhone(targetPhone);
+        String emailMask = dispatchEmail != null ? maskEmail(dispatchEmail) : null;
+        String phoneMask = targetPhone != null ? maskPhone(targetPhone) : null;
         boolean liveSent = Boolean.TRUE.equals(dispatchResult.get("liveSent"));
 
         if (requireLiveOtpDelivery && !liveSent) {
@@ -308,19 +308,20 @@ public class AuthService {
 
         jdbc.update("UPDATE otp_codes SET consumed = 1 WHERE id = ?", matchedOtp.get("id"));
 
-        String resolvedEmail = !HelperUtil.isBlank(HelperUtil.strOrNull(matchedOtp, "email"))
-                ? HelperUtil.strOrNull(matchedOtp, "email")
-                : emailInput;
-        String resolvedPhone = !HelperUtil.isBlank(HelperUtil.strOrNull(matchedOtp, "phone"))
-                ? HelperUtil.strOrNull(matchedOtp, "phone")
-                : phoneInput;
+        String otpEmail = HelperUtil.strOrNull(matchedOtp, "email");
+        String otpPhone = HelperUtil.strOrNull(matchedOtp, "phone");
+        String resolvedEmail = (otpEmail != null && !otpEmail.isBlank()) ? otpEmail : emailInput;
+        String resolvedPhone = (otpPhone != null && !otpPhone.isBlank()) ? otpPhone : phoneInput;
 
         Map<String, Object> user = findUserByContact(resolvedEmail, resolvedPhone);
         if (user == null) {
             if (!"login".equals(finalPurpose)) {
                 return Map.of("success", true, "verified", true, "message", "OTP verified successfully");
             }
-            user = autoProvisionOtpPatient(resolvedEmail, resolvedPhone);
+            user = autoProvisionOtpPatient(
+                    resolvedEmail != null ? resolvedEmail : "",
+                    resolvedPhone != null ? resolvedPhone : ""
+            );
         }
 
         if (HelperUtil.toInt(user.get("is_active"), 0) == 0) {
@@ -423,14 +424,16 @@ public class AuthService {
     }
 
     private Map<String, Object> autoProvisionOtpPatient(String email, String phone) {
-        String digits = normalizePhoneDigits(phone);
-        String cleanEmail = !HelperUtil.isBlank(email)
-                ? email.toLowerCase().trim()
+        String safeEmail = email != null ? email.trim() : "";
+        String safePhone = phone != null ? phone.trim() : "";
+        String digits = normalizePhoneDigits(safePhone);
+        String cleanEmail = !safeEmail.isBlank()
+                ? safeEmail.toLowerCase()
                 : "patient." + digits + "@otp.hospital.local";
-        String cleanPhone = !HelperUtil.isBlank(phone) ? phone.trim() : "";
+        String cleanPhone = safePhone;
 
         String displayName;
-        if (!HelperUtil.isBlank(email) && !cleanEmail.endsWith("@otp.hospital.local")) {
+        if (!safeEmail.isBlank() && !cleanEmail.endsWith("@otp.hospital.local")) {
             String localPart = cleanEmail.substring(0, cleanEmail.indexOf('@')).replaceAll("[._-]+", " ").trim();
             displayName = localPart.isEmpty() ? "Patient User" : capitalizeWords(localPart);
         } else {
@@ -482,7 +485,7 @@ public class AuthService {
     }
 
     private static String maskEmail(String email) {
-        if (HelperUtil.isBlank(email)) return null;
+        if (email == null || email.isBlank()) return null;
         int at = email.indexOf('@');
         if (at <= 1) return email;
         String local = email.substring(0, at);
@@ -491,7 +494,7 @@ public class AuthService {
     }
 
     private static String maskPhone(String phone) {
-        if (HelperUtil.isBlank(phone)) return null;
+        if (phone == null || phone.isBlank()) return null;
         String trimmed = phone.trim();
         String digits = normalizePhoneDigits(trimmed);
         if (digits.length() < 4) return trimmed;

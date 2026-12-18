@@ -126,70 +126,78 @@ public class OtpNotificationService {
         info.put("target", toPhone);
 
         if (!HelperUtil.isBlank(twilioSid) && !HelperUtil.isBlank(twilioToken) && !HelperUtil.isBlank(twilioFrom)) {
-            try {
-                String normalizedTo = formatE164(toPhone);
-                String bodyText = "Metropolitan General Hospital OTP: " + code + " (valid for 5 minutes).";
-                String form = "To=" + URLEncoder.encode(normalizedTo, StandardCharsets.UTF_8)
-                        + "&From=" + URLEncoder.encode(twilioFrom, StandardCharsets.UTF_8)
-                        + "&Body=" + URLEncoder.encode(bodyText, StandardCharsets.UTF_8);
-
-                String basicAuth = Base64.getEncoder().encodeToString((twilioSid + ":" + twilioToken).getBytes(StandardCharsets.UTF_8));
-                HttpClient client = HttpClient.newHttpClient();
-                HttpRequest req = HttpRequest.newBuilder()
-                        .uri(URI.create("https://api.twilio.com/2010-04-01/Accounts/" + twilioSid + "/Messages.json"))
-                        .header("Authorization", "Basic " + basicAuth)
-                        .header("Content-Type", "application/x-www-form-urlencoded")
-                        .POST(HttpRequest.BodyPublishers.ofString(form))
-                        .build();
-
-                HttpResponse<String> resp = client.send(req, HttpResponse.BodyHandlers.ofString());
-                if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
-                    info.put("status", "sent");
-                    info.put("detail", "OTP SMS sent via Twilio to " + normalizedTo);
-                } else {
-                    info.put("status", "failed");
-                    info.put("detail", "Twilio SMS HTTP " + resp.statusCode());
-                }
-            } catch (Exception ex) {
-                info.put("status", "failed");
-                info.put("detail", "Twilio SMS error: " + ex.getMessage());
-            }
-            return info;
+            String normalizedTo = formatE164(toPhone);
+            String bodyText = "Metropolitan General Hospital OTP: " + code + " (valid for 5 minutes).";
+            String form = "To=" + URLEncoder.encode(normalizedTo, StandardCharsets.UTF_8)
+                    + "&From=" + URLEncoder.encode(twilioFrom, StandardCharsets.UTF_8)
+                    + "&Body=" + URLEncoder.encode(bodyText, StandardCharsets.UTF_8);
+            String basicAuth = Base64.getEncoder().encodeToString((twilioSid + ":" + twilioToken).getBytes(StandardCharsets.UTF_8));
+            return sendFormPost(
+                    info,
+                    "https://api.twilio.com/2010-04-01/Accounts/" + twilioSid + "/Messages.json",
+                    "Authorization",
+                    "Basic " + basicAuth,
+                    form,
+                    "Twilio SMS",
+                    "OTP SMS sent via Twilio to " + normalizedTo
+            );
         }
 
         if (!HelperUtil.isBlank(fast2SmsApiKey)) {
-            try {
-                String digits = toPhone.replaceAll("\\D", "");
-                String local10 = digits.length() > 10 ? digits.substring(digits.length() - 10) : digits;
-                String msg = "Metropolitan Hospital OTP: " + code + ". Valid for 5 minutes.";
-                String form = "route=q&message=" + URLEncoder.encode(msg, StandardCharsets.UTF_8)
-                        + "&language=english&flash=0&numbers=" + URLEncoder.encode(local10, StandardCharsets.UTF_8);
-
-                HttpClient client = HttpClient.newHttpClient();
-                HttpRequest req = HttpRequest.newBuilder()
-                        .uri(URI.create("https://www.fast2sms.com/dev/bulkV2"))
-                        .header("authorization", fast2SmsApiKey)
-                        .header("Content-Type", "application/x-www-form-urlencoded")
-                        .POST(HttpRequest.BodyPublishers.ofString(form))
-                        .build();
-
-                HttpResponse<String> resp = client.send(req, HttpResponse.BodyHandlers.ofString());
-                if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
-                    info.put("status", "sent");
-                    info.put("detail", "OTP SMS sent via Fast2SMS to " + local10);
-                } else {
-                    info.put("status", "failed");
-                    info.put("detail", "Fast2SMS HTTP " + resp.statusCode());
-                }
-            } catch (Exception ex) {
-                info.put("status", "failed");
-                info.put("detail", "Fast2SMS error: " + ex.getMessage());
-            }
-            return info;
+            String digits = toPhone.replaceAll("\\D", "");
+            String local10 = digits.length() > 10 ? digits.substring(digits.length() - 10) : digits;
+            String msg = "Metropolitan Hospital OTP: " + code + ". Valid for 5 minutes.";
+            String form = "route=q&message=" + URLEncoder.encode(msg, StandardCharsets.UTF_8)
+                    + "&language=english&flash=0&numbers=" + URLEncoder.encode(local10, StandardCharsets.UTF_8);
+            return sendFormPost(
+                    info,
+                    "https://www.fast2sms.com/dev/bulkV2",
+                    "authorization",
+                    fast2SmsApiKey,
+                    form,
+                    "Fast2SMS",
+                    "OTP SMS sent via Fast2SMS to " + local10
+            );
         }
 
         info.put("status", "not_configured");
         info.put("detail", "SMS gateway not configured (set TWILIO_* or FAST2SMS_API_KEY on server)");
+        return info;
+    }
+
+    private Map<String, Object> sendFormPost(
+            Map<String, Object> info,
+            String url,
+            String authHeaderName,
+            String authHeaderValue,
+            String formBody,
+            String providerName,
+            String successDetail
+    ) {
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .header(authHeaderName, authHeaderValue)
+                    .header("Content-Type", "application/x-www-form-urlencoded")
+                    .POST(HttpRequest.BodyPublishers.ofString(formBody))
+                    .build();
+
+            HttpResponse<String> resp = client.send(req, HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
+                info.put("status", "sent");
+                info.put("detail", successDetail);
+            } else {
+                info.put("status", "failed");
+                info.put("detail", providerName + " HTTP " + resp.statusCode());
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            info.put("status", "failed");
+            info.put("detail", providerName + " interrupted: " + ex.getMessage());
+        } catch (Exception ex) {
+            info.put("status", "failed");
+            info.put("detail", providerName + " error: " + ex.getMessage());
+        }
         return info;
     }
 

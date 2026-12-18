@@ -1,6 +1,7 @@
 package com.hospital.management.config;
 
 import com.hospital.management.security.AuthInterceptor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
@@ -10,9 +11,14 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class WebConfig implements WebMvcConfigurer {
 
     private final AuthInterceptor authInterceptor;
+    private final String[] allowedOrigins;
 
-    public WebConfig(AuthInterceptor authInterceptor) {
+    public WebConfig(
+            AuthInterceptor authInterceptor,
+            @Value("${app.cors.allowed-origins:http://localhost:3000,http://127.0.0.1:3000,http://129.225.67.7}") String[] allowedOrigins
+    ) {
         this.authInterceptor = authInterceptor;
+        this.allowedOrigins = allowedOrigins;
     }
 
     @Override
@@ -23,7 +29,7 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/api/**")
-                .allowedOrigins("*")
+                .allowedOrigins(allowedOrigins)
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
                 .allowedHeaders("*");
     }

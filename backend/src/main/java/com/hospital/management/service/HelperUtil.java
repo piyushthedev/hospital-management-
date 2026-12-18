@@ -25,8 +25,12 @@ public final class HelperUtil {
     }
 
     public static String generateOtp(int length) {
-        int min = (int) Math.pow(10, length - 1);
-        int max = (int) Math.pow(10, length) - 1;
+        int safeLen = Math.max(1, Math.min(length, 9));
+        int min = 1;
+        for (int i = 1; i < safeLen; i++) {
+            min *= 10;
+        }
+        int max = (min * 10) - 1;
         return String.valueOf(min + RANDOM.nextInt(max - min + 1));
     }
 
