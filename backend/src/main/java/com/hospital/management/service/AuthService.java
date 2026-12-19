@@ -74,10 +74,11 @@ public class AuthService {
         }
 
         String token = buildToken(user);
+        boolean mustChange = HelperUtil.toInt(user.get("must_change_password"), 0) != 0;
         audit.log(String.valueOf(user.get("id")), String.valueOf(user.get("name")), String.valueOf(user.get("role")),
                 "USER_LOGIN", "auth", USER_PREFIX + user.get(KEY_EMAIL) + " successfully logged in as " + user.get("role"), LOCAL_IP);
 
-        return Map.of(KEY_TOKEN, token, "user", stripPassword(user));
+        return Map.of(KEY_TOKEN, token, "user", stripPassword(user), "must_change_password", mustChange);
     }
 
     public Map<String, Object> register(Map<String, Object> userData) {
@@ -128,7 +129,7 @@ public class AuthService {
 
     public Map<String, Object> getUserById(String id) {
         List<Map<String, Object>> list = jdbc.queryForList(
-                "SELECT id, email, name, role, phone, avatar, is_active, created_at FROM users WHERE id = ?", id);
+                "SELECT id, email, name, role, phone, avatar, is_active, must_change_password, password_changed_at, created_at FROM users WHERE id = ?", id);
         return list.isEmpty() ? Map.of() : list.get(0);
     }
 
@@ -144,13 +145,19 @@ public class AuthService {
             throw new ApiException("Current password is incorrect");
         }
 
+        String now = HelperUtil.nowUtc();
+        boolean wasFirstLogin = HelperUtil.toInt(user.get("must_change_password"), 0) != 0;
         String newHash = ScryptUtil.hashPassword(newPassword);
-        jdbc.update("UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?", newHash, HelperUtil.nowUtc(), userId);
+        jdbc.update("UPDATE users SET password_hash = ?, must_change_password = 0, password_changed_at = ?, updated_at = ? WHERE id = ?",
+                newHash, now, now, userId);
 
-        audit.log(userId, String.valueOf(user.get("name")), String.valueOf(user.get("role")),
-                "PASSWORD_CHANGED", "auth", "Password updated for " + user.get(KEY_EMAIL), LOCAL_IP);
+        String action = wasFirstLogin ? "FIRST_LOGIN_PASSWORD_CREATED" : "PASSWORD_CHANGED";
+        String detail = wasFirstLogin
+                ? "Department user " + user.get(KEY_EMAIL) + " created their new password on first login"
+                : "Password updated for " + user.get(KEY_EMAIL);
+        audit.log(userId, String.valueOf(user.get("name")), String.valueOf(user.get("role")), action, "auth", detail, LOCAL_IP);
 
-        return Map.of(KEY_SUCCESS, true, KEY_MESSAGE, "Password updated successfully");
+        return Map.of(KEY_SUCCESS, true, KEY_MESSAGE, "Password updated successfully", "user", getUserById(userId));
     }
 
     public Map<String, Object> updateProfile(String userId, Map<String, Object> data) {

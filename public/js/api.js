@@ -178,6 +178,10 @@ class ApiClient {
     toggleUserStatus: (id, isActive) => this.request(`/admin/users/${id}/status`, {
       method: 'PUT',
       body: JSON.stringify({ is_active: isActive })
+    }),
+    resetUserPassword: (id, tempPassword = '') => this.request(`/admin/users/${id}/reset-password`, {
+      method: 'POST',
+      body: JSON.stringify(tempPassword ? { temp_password: tempPassword } : {})
     })
   };
 

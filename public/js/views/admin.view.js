@@ -163,12 +163,16 @@ const AdminView = {
     }
 
     if (this.activeTab === 'users') {
+      const pendingCount = users.filter(u => Number(u.must_change_password) === 1).length;
+      const setCount = users.length - pendingCount;
       return `
         <div class="content-card">
           <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
             <div>
               <h2 style="font-size: 1.25rem; font-weight: 800; color: var(--slate-900);">System Users & Access Control (RBAC)</h2>
-              <p style="font-size: 0.8rem; color: var(--slate-500);">Manage authenticated hospital accounts, permissions, and status</p>
+              <p style="font-size: 0.8rem; color: var(--slate-500);">
+                <strong>${setCount}</strong> password${setCount === 1 ? '' : 's'} set • <strong>${pendingCount}</strong> pending first-time setup (plaintext passwords are never stored; use Reset to issue a temporary password)
+              </p>
             </div>
             <button class="btn btn-primary btn-sm" onclick="AdminView.openCreateUserModal()">
               <span>➕ Create System User</span>
@@ -182,6 +186,7 @@ const AdminView = {
                   <th>Full Name</th>
                   <th>Email</th>
                   <th>Assigned Role</th>
+                  <th>Password Status</th>
                   <th>Account Status</th>
                   <th>Action</th>
                 </tr>
@@ -200,18 +205,31 @@ const AdminView = {
                       }">${u.role}</span>
                     </td>
                     <td>
+                      ${Number(u.must_change_password) === 1 ? `
+                        <span class="badge badge-warning">First-Login Pending</span>
+                      ` : `
+                        <span class="badge badge-success">Password Set</span>
+                        ${u.password_changed_at ? `<div style="font-size: 0.68rem; color: var(--slate-400); margin-top: 2px;">${String(u.password_changed_at).slice(0, 16).replace('T', ' ')}</div>` : ''}
+                      `}
+                    </td>
+                    <td>
                       <span class="badge ${u.is_active ? 'badge-success' : 'badge-danger'}">
                         ${u.is_active ? 'Active' : 'Deactivated'}
                       </span>
                     </td>
                     <td>
-                      ${u.id !== api.user.id ? `
-                        <button class="btn ${u.is_active ? 'btn-danger' : 'btn-accent'} btn-sm" onclick="AdminView.toggleUser('${u.id}', ${u.is_active ? 0 : 1})">
-                          ${u.is_active ? 'Deactivate' : 'Activate'}
-                        </button>
-                      ` : `
-                        <span style="font-size: 0.75rem; color: var(--text-muted);">(Current User)</span>
-                      `}
+                      <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+                        ${u.id !== api.user.id ? `
+                          <button class="btn btn-secondary btn-sm" onclick="AdminView.resetPassword('${u.id}', '${String(u.name || '').replace(/'/g, '')}', '${String(u.email || '').replace(/'/g, '')}')">
+                            Reset Temp Password
+                          </button>
+                          <button class="btn ${u.is_active ? 'btn-danger' : 'btn-accent'} btn-sm" onclick="AdminView.toggleUser('${u.id}', ${u.is_active ? 0 : 1})">
+                            ${u.is_active ? 'Deactivate' : 'Activate'}
+                          </button>
+                        ` : `
+                          <span style="font-size: 0.75rem; color: var(--text-muted);">(Current User)</span>
+                        `}
+                      </div>
                     </td>
                   </tr>
                 `).join('')}
@@ -284,6 +302,48 @@ const AdminView = {
     }
   },
 
+  async resetPassword(userId, name, email) {
+    if (!confirm(`Issue a new one-time temporary password for ${name} (${email})? They will be required to create a new password on their next login.`)) {
+      return;
+    }
+    try {
+      const res = await api.admin.resetUserPassword(userId);
+      const tempPass = res.temp_password || '';
+      await App.navigate('admin');
+      App.showDynamicModal(`
+        <div class="modal-header">
+          <div>
+            <h3>Temporary Password Issued</h3>
+            <p class="modal-subtitle">Shown once — share securely with ${name}</p>
+          </div>
+          <button class="modal-close-btn" onclick="App.closeActiveModal()">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="issued-id-card">
+            <div style="font-size: 0.85rem; color: var(--slate-700); margin-bottom: 0.65rem;">
+              <strong>Account:</strong> ${email}
+            </div>
+            <div class="issued-id-row">
+              <div>
+                <div class="issued-id-caption">ONE-TIME TEMPORARY PASSWORD</div>
+                <div class="issued-id-value">${tempPass}</div>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="App.copyHospitalId('${tempPass}')">Copy</button>
+            </div>
+            <div style="font-size: 0.75rem; color: var(--slate-600); margin-top: 0.75rem;">
+              When they sign in with this password, they must create a new personal password. For security, plaintext passwords are never stored in the database.
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-primary" onclick="App.closeActiveModal()">Done</button>
+        </div>
+      `);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  },
+
   openCreateUserModal() {
     const modalHtml = `
       <div class="modal-header">
@@ -308,6 +368,7 @@ const AdminView = {
               <select id="adm-user-role" class="form-select" required>
                 <option value="doctor">Physician / Doctor</option>
                 <option value="staff">Clinical Staff / Nurse</option>
+                <option value="lab_staff">Laboratory Staff / Technician</option>
                 <option value="accountant">Billing & Finance Officer</option>
                 <option value="patient">Patient Profile</option>
                 <option value="admin">Hospital Administrator</option>
@@ -321,9 +382,9 @@ const AdminView = {
           </div>
 
           <div class="form-group">
-            <label class="form-label">Initial Password</label>
+            <label class="form-label">Initial Temporary Password</label>
             <input type="password" id="adm-user-pass" class="form-input" value="Hospital123!" placeholder="Min 6 characters" required minlength="6">
-            <div style="font-size: 0.725rem; color: var(--slate-400); margin-top: 0.25rem;">Default temporary password. User will be enrolled for biometric Touch ID automatically.</div>
+            <div style="font-size: 0.725rem; color: var(--slate-400); margin-top: 0.25rem;">Department accounts will be required to create a new password on their first login.</div>
           </div>
         </div>
         <div class="modal-footer">

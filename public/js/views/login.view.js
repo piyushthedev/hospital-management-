@@ -10,9 +10,10 @@ const DEPARTMENT_ROLES = [
 ];
 
 const LoginView = {
-  currentTab: 'password', // 'password' | 'otp' | 'biometric' | 'register'
+  currentTab: 'password', // 'password' | 'otp' | 'biometric' | 'register' | 'first_password'
   portalType: 'patient', // 'patient' | 'department'
   departmentRole: 'doctor',
+  _pendingTempPassword: '',
   otpState: {
     identifier: '',
     secondary: '',
@@ -50,6 +51,7 @@ const LoginView = {
   },
 
   renderTabContent() {
+    if (this.currentTab === 'first_password') return this.renderFirstPasswordTab();
     if (this.currentTab === 'otp') return this.renderOtpTab();
     if (this.currentTab === 'biometric') return this.renderBiometricTab();
     if (this.currentTab === 'register') return this.renderRegisterTab();
@@ -152,7 +154,7 @@ const LoginView = {
     }
 
     try {
-      await api.auth.login(email, password);
+      const loginRes = await api.auth.login(email, password);
       if (api.user?.role !== expectedRole) {
         const actualLabel = this.getRoleLabel(api.user?.role);
         api.clearSession();
@@ -163,6 +165,11 @@ const LoginView = {
           throw new Error('This is a Patient account. Switch to the Patient tab to sign in.');
         }
         throw new Error(`Account is "${actualLabel}", not "${expectedLabel}". Choose the matching Department option.`);
+      }
+      if (isDept && (loginRes.must_change_password || Number(api.user?.must_change_password) === 1)) {
+        this._pendingTempPassword = password;
+        this.switchTab('first_password');
+        return;
       }
       showToast(`Welcome back, ${api.user.name}!`, 'success');
       this.routeAfterLogin();
@@ -175,6 +182,81 @@ const LoginView = {
         submitBtn.disabled = false;
         submitBtn.innerText = isDept ? 'Department Sign In' : 'Patient Sign In';
       }
+    }
+  },
+
+  // --- Forced First-Time Department Password Creation ---
+  renderFirstPasswordTab() {
+    return `
+      <form onsubmit="LoginView.handleCreateFirstPassword(event)">
+        <div class="login-sub-heading">Create New Password</div>
+        <p style="font-size: 0.8rem; color: #64748b; text-align: center; margin-bottom: 1rem;">
+          Welcome, <strong>${this.escapeHtml(api.user?.name || 'Staff')}</strong>. Because this is your first login, set a new password to continue. Admin will see when your password is set (never the plaintext value).
+        </p>
+
+        <div class="form-group">
+          <label class="form-label" for="first-new-pass">New Password</label>
+          <input type="password" id="first-new-pass" class="form-input" placeholder="Min. 6 characters" autocomplete="new-password" required minlength="6">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="first-new-pass-confirm">Confirm New Password</label>
+          <input type="password" id="first-new-pass-confirm" class="form-input" placeholder="Repeat new password" autocomplete="new-password" required minlength="6">
+        </div>
+
+        <div id="first-pass-error" class="login-error-msg"></div>
+
+        <button type="submit" id="first-pass-btn" class="btn btn-primary login-submit-btn">
+          Save Password & Enter Portal
+        </button>
+
+        <div class="login-alt-links">
+          <button type="button" class="login-text-link" onclick="LoginView.cancelFirstPassword()">Cancel & Sign Out</button>
+        </div>
+      </form>
+    `;
+  },
+
+  cancelFirstPassword() {
+    this._pendingTempPassword = '';
+    api.clearSession();
+    this.switchTab('password');
+  },
+
+  async handleCreateFirstPassword(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const newPass = document.getElementById('first-new-pass')?.value || '';
+    const confirm = document.getElementById('first-new-pass-confirm')?.value || '';
+    const errorEl = document.getElementById('first-pass-error');
+    const btn = document.getElementById('first-pass-btn');
+
+    if (newPass.length < 6) {
+      if (errorEl) { errorEl.textContent = 'New password must be at least 6 characters'; errorEl.style.display = 'block'; }
+      return;
+    }
+    if (newPass !== confirm) {
+      if (errorEl) { errorEl.textContent = 'Passwords do not match'; errorEl.style.display = 'block'; }
+      return;
+    }
+    if (newPass === this._pendingTempPassword) {
+      if (errorEl) { errorEl.textContent = 'Choose a different password from your temporary password'; errorEl.style.display = 'block'; }
+      return;
+    }
+
+    if (errorEl) errorEl.style.display = 'none';
+    if (btn) { btn.disabled = true; btn.innerText = 'Saving password...'; }
+
+    try {
+      const res = await api.auth.changePassword(this._pendingTempPassword, newPass);
+      this._pendingTempPassword = '';
+      if (res.user) {
+        api.setSession(api.token, res.user);
+      }
+      showToast('New password created! Entering your portal...', 'success');
+      this.routeAfterLogin();
+    } catch (err) {
+      if (errorEl) { errorEl.textContent = err.message || 'Failed to update password'; errorEl.style.display = 'block'; }
+      if (btn) { btn.disabled = false; btn.innerText = 'Save Password & Enter Portal'; }
     }
   },
 

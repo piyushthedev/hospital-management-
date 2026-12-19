@@ -495,4 +495,45 @@ class HospitalApiCoverageTests {
                         .header("Authorization", "Bearer " + patientToken))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    void departmentFirstLoginPasswordFlowAndAdminStatus() throws Exception {
+        String email = "firstlogin." + System.nanoTime() + "@hospital.org";
+        mockMvc.perform(post("/api/admin/users")
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"TempInit123!\",\"name\":\"Dr First Login\",\"role\":\"doctor\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.must_change_password").value(1));
+
+        Map<String, Object> loginRes = authService.login(email, "TempInit123!");
+        assertEquals(true, loginRes.get("must_change_password"));
+        String docToken = (String) loginRes.get("token");
+
+        mockMvc.perform(post("/api/auth/change-password")
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .header("Authorization", "Bearer " + docToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"oldPassword\":\"TempInit123!\",\"newPassword\":\"BrandNewPass99!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.must_change_password").value(0))
+                .andExpect(jsonPath("$.user.password_changed_at").isNotEmpty());
+
+        Map<String, Object> userRow = adminService.getUsers().stream()
+                .filter(u -> email.equals(u.get("email")))
+                .findFirst().orElseThrow();
+        assertEquals(0, ((Number) userRow.get("must_change_password")).intValue());
+        assertNotNull(userRow.get("password_changed_at"));
+        assertFalse(userRow.containsKey("password_hash"));
+
+        mockMvc.perform(post("/api/admin/users/" + userRow.get("id") + "/reset-password")
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.temp_password").isNotEmpty())
+                .andExpect(jsonPath("$.user.must_change_password").value(1));
+    }
 }

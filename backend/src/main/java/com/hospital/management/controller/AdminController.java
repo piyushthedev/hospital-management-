@@ -79,6 +79,13 @@ public class AdminController {
         return adminService.toggleUserStatus(id, parseActiveFlag(body.get("is_active")), AuthUser.fromRequest(req));
     }
 
+    @PostMapping("/users/{id}/reset-password")
+    @RequireRole({"admin"})
+    public Map<String, Object> resetUserPassword(HttpServletRequest req, @PathVariable String id, @RequestBody(required = false) Map<String, Object> body) {
+        String tempPass = body != null && body.get("temp_password") != null ? String.valueOf(body.get("temp_password")) : "";
+        return adminService.resetUserPassword(id, tempPass, AuthUser.fromRequest(req));
+    }
+
     private static boolean parseActiveFlag(Object activeObj) {
         if (activeObj instanceof Boolean b) {
             return b;

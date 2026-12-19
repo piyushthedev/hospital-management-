@@ -6,9 +6,11 @@ import com.hospital.management.security.ScryptUtil;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -16,6 +18,8 @@ import java.util.Set;
 public class AdminService {
 
     private static final String MODULE_ADMIN = "admin";
+    private static final String TEMP_PASS_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+    private static final SecureRandom TEMP_PASS_RANDOM = new SecureRandom();
     private static final Set<String> ALLOWED_ROLES = Set.of(MODULE_ADMIN, "doctor", "staff", "lab_staff", "patient", "accountant");
     private static final String KEY_TOTAL = "total";
     private static final String KEY_AVAILABLE = "available";
@@ -207,7 +211,8 @@ public class AdminService {
     }
 
     public List<Map<String, Object>> getUsers() {
-        return jdbc.queryForList("SELECT id, email, name, role, phone, is_active, created_at, updated_at FROM users ORDER BY role ASC, name ASC");
+        return jdbc.queryForList(
+                "SELECT id, email, name, role, phone, is_active, must_change_password, password_changed_at, created_at, updated_at FROM users ORDER BY role ASC, name ASC");
     }
 
     public Map<String, Object> createUser(Map<String, Object> userData, AuthUser adminUser) {
@@ -231,19 +236,52 @@ public class AdminService {
         String userId = HelperUtil.generateId("USR");
         String passwordHash = ScryptUtil.hashPassword(password);
         String now = HelperUtil.nowUtc();
+        int mustChange = "patient".equals(role) ? 0 : 1;
 
         jdbc.update("""
-                INSERT INTO users (id, email, password_hash, name, role, phone, is_active, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
-                """, userId, email.toLowerCase(), passwordHash, name, role, phone, now, now);
+                INSERT INTO users (id, email, password_hash, name, role, phone, is_active, must_change_password, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+                """, userId, email.toLowerCase(Locale.ROOT), passwordHash, name, role, phone, mustChange, now, now);
 
         jdbc.update("""
                 INSERT INTO biometric_credentials (id, user_id, credential_id, device_name, created_at)
                 VALUES (?, ?, ?, 'Hospital Biometric Terminal', ?)
                 """, HelperUtil.generateId("BIO"), userId, "fp-" + userId, now);
 
-        audit.log(adminUser, "ADMIN_USER_CREATED", MODULE_ADMIN, "Administrator created new user " + email + " with role '" + role + "'");
-        return jdbc.queryForMap("SELECT id, email, name, role, phone, is_active, created_at FROM users WHERE id = ?", userId);
+        audit.log(adminUser, "ADMIN_USER_CREATED", MODULE_ADMIN,
+                "Administrator created new user " + email + " with role '" + role + "'" + (mustChange == 1 ? " (first-login password change required)" : ""));
+        return jdbc.queryForMap(
+                "SELECT id, email, name, role, phone, is_active, must_change_password, password_changed_at, created_at FROM users WHERE id = ?", userId);
+    }
+
+    public Map<String, Object> resetUserPassword(String userId, String requestedTempPassword, AuthUser adminUser) {
+        List<Map<String, Object>> list = jdbc.queryForList("SELECT id, email, name, role FROM users WHERE id = ?", userId);
+        if (list.isEmpty()) throw new ApiException(404, "User '" + userId + "' not found");
+        Map<String, Object> targetUser = list.get(0);
+
+        String tempPassword = HelperUtil.isBlank(requestedTempPassword) ? generateTempPassword() : requestedTempPassword.trim();
+        if (tempPassword.length() < 6) {
+            throw new ApiException("Temporary password must be at least 6 characters long");
+        }
+
+        String now = HelperUtil.nowUtc();
+        jdbc.update("UPDATE users SET password_hash = ?, must_change_password = 1, password_changed_at = NULL, updated_at = ? WHERE id = ?",
+                ScryptUtil.hashPassword(tempPassword), now, userId);
+
+        audit.log(adminUser, "ADMIN_TEMP_PASSWORD_RESET", MODULE_ADMIN,
+                "Administrator issued a temporary password for " + targetUser.get("email") + " (new password required on next login)");
+
+        Map<String, Object> safeUser = jdbc.queryForMap(
+                "SELECT id, email, name, role, phone, is_active, must_change_password, password_changed_at, created_at FROM users WHERE id = ?", userId);
+        return Map.of("success", true, "temp_password", tempPassword, "user", safeUser);
+    }
+
+    private String generateTempPassword() {
+        StringBuilder sb = new StringBuilder("HMS-");
+        for (int i = 0; i < 8; i++) {
+            sb.append(TEMP_PASS_CHARS.charAt(TEMP_PASS_RANDOM.nextInt(TEMP_PASS_CHARS.length())));
+        }
+        return sb.toString();
     }
 
     public Map<String, Object> toggleUserStatus(String userId, boolean isActive, AuthUser currentUser) {

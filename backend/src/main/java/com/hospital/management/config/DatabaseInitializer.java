@@ -199,9 +199,13 @@ public class DatabaseInitializer {
                   phone VARCHAR(64),
                   avatar TEXT,
                   is_active INTEGER DEFAULT 1,
+                  must_change_password INTEGER DEFAULT 0,
+                  password_changed_at VARCHAR(64),
                   created_at VARCHAR(64),
                   updated_at VARCHAR(64)
                 )""");
+
+        ensureUserPasswordColumns();
 
         jdbc.execute("""
                 CREATE TABLE IF NOT EXISTS departments (
@@ -537,6 +541,11 @@ public class DatabaseInitializer {
                   status VARCHAR(32) DEFAULT 'active',
                   created_at VARCHAR(64)
                 )""");
+    }
+
+    private void ensureUserPasswordColumns() {
+        jdbc.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password INTEGER DEFAULT 0");
+        jdbc.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS password_changed_at VARCHAR(64)");
     }
 
     private void ensureLabOrderSlotColumns() {
