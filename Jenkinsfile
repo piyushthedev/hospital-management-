@@ -199,7 +199,8 @@ pipeline {
                         fi
 
                         export TF_VAR_deploy_host="${DEPLOY_HOST:-129.225.67.7}"
-                        export TF_VAR_git_branch="${GIT_BRANCH:-main}"
+                        RAW_BRANCH="${GIT_BRANCH:-main}"
+                        export TF_VAR_git_branch="${RAW_BRANCH#origin/}"
                         export TF_VAR_deploy_revision="${GIT_COMMIT:-manual}"
                         export TF_VAR_ssh_private_key_path="${OCI_SSH_KEY}"
 
