@@ -163,8 +163,11 @@ const DashboardView = {
 
     return `
       ${this.renderHeroBanner(subtitle, `
-        <button class="btn btn-white" onclick="App.navigate('patients')">
-          <span>👥 All Patients</span>
+        <button class="btn btn-white" onclick="App.openModal('registerPatientModal')">
+          <span>➕ Register Patient</span>
+        </button>
+        <button class="btn btn-secondary" onclick="App.openModal('admitPatientModal')" style="background: rgba(255,255,255,0.18); color: white; border-color: rgba(255,255,255,0.3);">
+          <span>🛏️ Admit Patient</span>
         </button>
         <button class="btn btn-secondary" onclick="App.navigate('lab')" style="background: rgba(255,255,255,0.15); color: white; border-color: rgba(255,255,255,0.25);">
           <span>🧪 Lab Reports</span>
@@ -246,6 +249,7 @@ const DashboardView = {
                     <td>
                       <div style="font-weight: 700; color: var(--slate-900); font-size: 0.85rem;">${this.escapeHtml(apt.appointment_date || '—')}</div>
                       <div style="font-size: 0.75rem; color: var(--slate-500);">${this.escapeHtml(apt.time_slot || '')}</div>
+                      <div style="font-size: 0.68rem; color: var(--primary); font-weight: 700; margin-top: 2px;">${this.escapeHtml(apt.id)}</div>
                     </td>
                     <td>
                       <div style="font-weight: 800; color: var(--slate-900);">${this.escapeHtml(apt.patient_name)}</div>
@@ -350,9 +354,13 @@ const DashboardView = {
         `
       )}
 
-      ${myPatient?.status === 'admitted' ? `
-        <div class="bed-location-banner">
-          <strong>🏥 Current Admission:</strong> ${this.escapeHtml(myPatient.ward_type || 'Inpatient')} • Room ${this.escapeHtml(myPatient.room_number || 'Pending')} • Bed ${this.escapeHtml(myPatient.bed_number || 'Pending')}
+      ${myPatient ? `
+        <div class="bed-location-banner ${myPatient.status === 'admitted' ? 'is-admitted' : ''}" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+          <div>
+            <strong>🆔 Unique Patient ID:</strong> <span class="unique-id-pill">${this.escapeHtml(myPatient.id)}</span>
+            ${myPatient.status === 'admitted' ? ` • <strong>🏥 ${this.escapeHtml(myPatient.ward_type || 'Inpatient')} • Room ${this.escapeHtml(myPatient.room_number || 'Pending')} • Bed ${this.escapeHtml(myPatient.bed_number || 'Pending')}</strong>` : ''}
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="App.copyHospitalId('${this.escapeHtml(myPatient.id)}')">Copy ID</button>
         </div>
       ` : ''}
 
@@ -519,11 +527,14 @@ const DashboardView = {
       ${this.renderHeroBanner(
         'Metropolitan General clinical operations are currently optimal. All specialty medical departments are active with 24/7 emergency triage.',
         `
-          <button class="btn btn-white" onclick="App.openModal('bookAppointmentModal')">
-            <span>📅 Book Visit</span>
+          <button class="btn btn-white" onclick="App.openModal('registerPatientModal')">
+            <span>➕ Register Patient</span>
           </button>
-          <button class="btn btn-secondary" onclick="App.openModal('registerPatientModal')" style="background: rgba(255,255,255,0.15); color: white; border-color: rgba(255,255,255,0.25);">
-            <span>👤 Register Patient</span>
+          <button class="btn btn-secondary" onclick="App.openModal('admitPatientModal')" style="background: rgba(255,255,255,0.18); color: white; border-color: rgba(255,255,255,0.3);">
+            <span>🛏️ Admit Patient</span>
+          </button>
+          <button class="btn btn-secondary" onclick="App.openModal('bookAppointmentModal')" style="background: rgba(255,255,255,0.15); color: white; border-color: rgba(255,255,255,0.25);">
+            <span>📅 Book Visit</span>
           </button>
           ${api.user?.role === 'admin' ? `
             <button class="btn btn-secondary" onclick="App.openModal('createInvoiceModal')" style="background: rgba(255,255,255,0.15); color: white; border-color: rgba(255,255,255,0.25);">
@@ -612,7 +623,8 @@ const DashboardView = {
                     <td><div style="font-weight: 700; color: var(--slate-900); font-size: 0.85rem;">${this.escapeHtml(apt.time_slot)}</div></td>
                     <td>
                       <div style="font-weight: 700; color: var(--slate-900);">${this.escapeHtml(apt.patient_name)}</div>
-                      <div style="font-size: 0.725rem; color: var(--slate-400);">${this.escapeHtml(apt.id)}</div>
+                      <div style="font-size: 0.725rem; color: var(--primary); font-weight: 700;">ID: ${this.escapeHtml(apt.patient_id)}</div>
+                      <div style="font-size: 0.68rem; color: var(--slate-400);">Visit: ${this.escapeHtml(apt.id)}</div>
                     </td>
                     <td><div style="font-weight: 600; color: var(--slate-800);">${this.escapeHtml(apt.doctor_name)}</div></td>
                     <td><span class="badge badge-neutral">${this.escapeHtml(apt.department_name || 'General')}</span></td>

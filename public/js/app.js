@@ -494,11 +494,20 @@ const App = {
         showToast(err.message, 'error');
       }
     } else if (modalName === 'registerPatientModal') {
+      let availableBeds = [];
+      if (['admin', 'doctor', 'staff'].includes(api.user?.role)) {
+        try {
+          const bedRes = await api.admin.getBeds({ status: 'available' });
+          availableBeds = bedRes.data || [];
+        } catch (err) {
+          console.warn('Could not load available beds:', err.message);
+        }
+      }
       const modalHtml = `
         <div class="modal-header">
           <div>
             <h3>Register New Patient Profile</h3>
-            <p class="modal-subtitle">Mobile-ready patient intake & medical profile</p>
+            <p class="modal-subtitle">Generates a unique Hospital Patient ID shared across every department</p>
           </div>
           <button class="modal-close-btn" aria-label="Close registration modal" onclick="App.closeActiveModal()">✕</button>
         </div>
@@ -578,14 +587,88 @@ const App = {
                 <input type="text" id="reg-allergies" class="form-input" placeholder="e.g. Penicillin, Peanuts, Latex">
               </div>
             </div>
+
+            ${['admin', 'doctor', 'staff'].includes(api.user?.role) ? `
+              <div class="form-section-card">
+                <div class="form-section-heading">🛏️ Admit to Ward Bed Now (Optional)</div>
+                <div class="form-group" style="margin-bottom: 0.75rem;">
+                  <label class="form-label" for="reg-admit-bed">Assign Available Bed</label>
+                  <select id="reg-admit-bed" class="form-select">
+                    <option value="">Register as Outpatient (No bed needed)</option>
+                    ${availableBeds.map(b => `<option value="${b.id}">${b.room_number} - ${b.bed_number} (${b.ward_type} Ward • $${b.daily_rate}/day)</option>`).join('')}
+                  </select>
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" for="reg-admit-reason">Admission Reason (if admitting)</label>
+                  <input type="text" id="reg-admit-reason" class="form-input" placeholder="e.g. Emergency observation, Cardiac monitoring">
+                </div>
+              </div>
+            ` : ''}
           </div>
           <div class="modal-footer modal-footer-stacked-mobile">
             <button type="button" class="btn btn-secondary" onclick="App.closeActiveModal()">Cancel</button>
-            <button type="submit" class="btn btn-primary">Complete Registration</button>
+            <button type="submit" class="btn btn-primary">Complete Registration & Issue ID</button>
           </div>
         </form>
       `;
       this.showDynamicModal(modalHtml);
+    } else if (modalName === 'admitPatientModal') {
+      try {
+        const [patRes, bedRes] = await Promise.all([
+          api.patients.getAll(),
+          api.admin.getBeds({ status: 'available' })
+        ]);
+        const nonAdmitted = (patRes.data || []).filter(p => p.status !== 'admitted');
+        const availableBeds = bedRes.data || [];
+        if (nonAdmitted.length === 0) {
+          showToast('All patients are already admitted or register a new patient first.', 'warning');
+          return;
+        }
+        if (availableBeds.length === 0) {
+          showToast('No available hospital beds right now. All wards are full.', 'warning');
+          return;
+        }
+        const preBedId = params.bedId || '';
+        this.showDynamicModal(`
+          <div class="modal-header">
+            <div>
+              <h3>Admit Patient to Hospital Bed</h3>
+              <p class="modal-subtitle">Doctor & Nurse quick ward admission</p>
+            </div>
+            <button class="modal-close-btn" onclick="App.closeActiveModal()">✕</button>
+          </div>
+          <form class="modal-form" onsubmit="App.submitQuickAdmit(event)">
+            <div class="modal-body">
+              <div class="form-group">
+                <label class="form-label" for="quick-admit-patient">Select Patient (Unique ID) *</label>
+                <select id="quick-admit-patient" class="form-select" required>
+                  ${nonAdmitted.map(p => `<option value="${p.id}">${p.name} (ID: ${p.id})</option>`).join('')}
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="quick-admit-bed">Select Available Bed *</label>
+                <select id="quick-admit-bed" class="form-select" required>
+                  ${availableBeds.map(b => `<option value="${b.id}" ${b.id === preBedId ? 'selected' : ''}>${b.room_number} - ${b.bed_number} (${b.ward_type} Ward • $${b.daily_rate}/day)</option>`).join('')}
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="quick-admit-reason">Admission Reason *</label>
+                <input type="text" id="quick-admit-reason" class="form-input" placeholder="e.g. Acute observation, Surgical care" required>
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label class="form-label" for="quick-admit-notes">Clinical Notes</label>
+                <textarea id="quick-admit-notes" class="form-textarea" placeholder="Special nursing or doctor instructions..."></textarea>
+              </div>
+            </div>
+            <div class="modal-footer modal-footer-stacked-mobile">
+              <button type="button" class="btn btn-secondary" onclick="App.closeActiveModal()">Cancel</button>
+              <button type="submit" class="btn btn-primary">🛏️ Confirm Admission</button>
+            </div>
+          </form>
+        `);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
     } else if (modalName === 'createInvoiceModal') {
       window.BillingView.openCreateInvoiceModal();
     }
@@ -714,7 +797,7 @@ const App = {
     const reason = document.getElementById('book-reason').value || 'Routine Consultation';
 
     try {
-      await api.appointments.create({
+      const aptRes = await api.appointments.create({
         patient_id,
         doctor_id,
         appointment_date,
@@ -722,12 +805,99 @@ const App = {
         type,
         reason
       });
-      showToast('Appointment booked successfully!', 'success');
+      const booked = aptRes.data || {};
+      showToast(`Appointment booked! Visit ID: ${booked.id || 'issued'} • Patient ID: ${booked.patient_id || patient_id}`, 'success');
       this.closeActiveModal();
-      this.navigate(this.currentView);
+      await this.navigate(this.currentView);
+      this.showIssuedIdModal({
+        title: 'Appointment Booked',
+        patientId: booked.patient_id || patient_id,
+        patientName: booked.patient_name || '',
+        appointmentId: booked.id || '',
+        extraLabel: booked.appointment_date ? `Slot: ${booked.appointment_date} • ${booked.time_slot || ''}` : ''
+      });
     } catch (err) {
       showToast(err.message, 'error');
     }
+  },
+
+  async submitQuickAdmit(event) {
+    event.preventDefault();
+    const patientId = document.getElementById('quick-admit-patient').value;
+    const bed_id = document.getElementById('quick-admit-bed').value;
+    const reason = document.getElementById('quick-admit-reason').value;
+    const notes = document.getElementById('quick-admit-notes').value;
+
+    try {
+      const res = await api.patients.admit(patientId, { bed_id, reason, notes });
+      const pat = res.data || {};
+      const bedLabel = pat.room_number ? `${pat.ward_type || 'Ward'} • Room ${pat.room_number} • Bed ${pat.bed_number || ''}` : '';
+      showToast(`Admitted ${pat.name || patientId} (${bedLabel})`, 'success');
+      this.closeActiveModal();
+      await this.navigate(this.currentView);
+      this.showIssuedIdModal({
+        title: 'Patient Admitted to Bed',
+        patientId: pat.id || patientId,
+        patientName: pat.name || '',
+        extraLabel: bedLabel
+      });
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  },
+
+  copyHospitalId(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(() => showToast(`Copied ${text}`, 'success')).catch(() => showToast(text, 'info'));
+    } else {
+      showToast(`ID: ${text}`, 'info');
+    }
+  },
+
+  showIssuedIdModal({ title, patientId, patientName, appointmentId, extraLabel }) {
+    const safe = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    this.showDynamicModal(`
+      <div class="modal-header">
+        <div>
+          <h3>✅ ${safe(title)}</h3>
+          <p class="modal-subtitle">Unique ID visible across every hospital department</p>
+        </div>
+        <button class="modal-close-btn" onclick="App.closeActiveModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="issued-id-card">
+          ${patientName ? `<div style="font-size: 1rem; font-weight: 800; color: var(--slate-900); margin-bottom: 0.75rem;">👤 ${safe(patientName)}</div>` : ''}
+          ${patientId ? `
+            <div class="issued-id-row">
+              <div>
+                <div class="issued-id-caption">UNIQUE PATIENT ID (MRN)</div>
+                <div class="issued-id-value">${safe(patientId)}</div>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="App.copyHospitalId('${safe(patientId)}')">Copy</button>
+            </div>
+          ` : ''}
+          ${appointmentId ? `
+            <div class="issued-id-row" style="margin-top: 0.65rem;">
+              <div>
+                <div class="issued-id-caption">UNIQUE APPOINTMENT ID</div>
+                <div class="issued-id-value">${safe(appointmentId)}</div>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="App.copyHospitalId('${safe(appointmentId)}')">Copy</button>
+            </div>
+          ` : ''}
+          ${extraLabel ? `<div style="font-size: 0.82rem; font-weight: 700; color: #0369a1; margin-top: 0.75rem;">${safe(extraLabel)}</div>` : ''}
+          <div style="font-size: 0.75rem; color: var(--slate-600); margin-top: 0.85rem;">
+            Shared across Doctor, Nursing, Ward Beds, Laboratory, Pharmacy, Appointments & Billing.
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer modal-footer-stacked-mobile">
+        ${patientId && ['admin', 'doctor', 'staff'].includes(api.user?.role) ? `
+          <button type="button" class="btn btn-secondary" onclick="App.closeActiveModal(); PatientsView.viewChart('${safe(patientId)}')">📋 Open Patient Chart</button>
+        ` : ''}
+        <button type="button" class="btn btn-primary" onclick="App.closeActiveModal()">Done</button>
+      </div>
+    `);
   },
 
   async submitRegisterPatient(event) {
@@ -745,12 +915,27 @@ const App = {
       address: document.getElementById('reg-address').value,
       allergies: document.getElementById('reg-allergies').value
     };
+    const bedId = document.getElementById('reg-admit-bed')?.value || '';
+    const admitReason = document.getElementById('reg-admit-reason')?.value || 'Direct hospital admission';
 
     try {
-      await api.patients.create(data);
-      showToast('Patient registered successfully! Billing and intake profile initialized.', 'success');
+      const regRes = await api.patients.create(data);
+      let patient = regRes.data || {};
+      let bedLabel = '';
+      if (bedId && patient.id) {
+        const admitRes = await api.patients.admit(patient.id, { bed_id: bedId, reason: admitReason });
+        patient = admitRes.data || patient;
+        bedLabel = patient.room_number ? `Admitted: ${patient.ward_type || 'Ward'} • Room ${patient.room_number} • Bed ${patient.bed_number || ''}` : 'Admitted to hospital bed';
+      }
+      showToast(`Registered ${patient.name || 'patient'} — ID: ${patient.id || 'issued'}`, 'success');
       this.closeActiveModal();
-      this.navigate(this.currentView === 'billing' ? 'billing' : 'patients');
+      await this.navigate(this.currentView === 'billing' ? 'billing' : 'patients');
+      this.showIssuedIdModal({
+        title: bedId ? 'Patient Registered & Admitted' : 'Patient Registered',
+        patientId: patient.id || '',
+        patientName: patient.name || `${data.first_name} ${data.last_name}`.trim(),
+        extraLabel: bedLabel
+      });
     } catch (err) {
       showToast(err.message, 'error');
     }

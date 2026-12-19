@@ -86,6 +86,7 @@ const AppointmentsView = {
         </td>
         <td>
           <div style="font-weight: 600;">${apt.patient_name}</div>
+          <div style="font-size: 0.725rem; font-weight: 700; color: var(--primary);">ID: ${apt.patient_id || '-'}</div>
         </td>
         <td>
           <div style="font-weight: 600;">${apt.doctor_name}</div>
@@ -142,6 +143,7 @@ const AppointmentsView = {
     const filtered = this.appointmentsList.filter(apt => {
       const matchSearch = !search ||
         apt.patient_name.toLowerCase().includes(search) ||
+        (apt.patient_id && apt.patient_id.toLowerCase().includes(search)) ||
         apt.doctor_name.toLowerCase().includes(search) ||
         apt.id.toLowerCase().includes(search);
 

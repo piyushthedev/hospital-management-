@@ -20,10 +20,15 @@ const PatientsView = {
           <h2 class="patients-page-title">Patient Registry & Health Records</h2>
           <p style="font-size: 0.875rem; color: var(--slate-500);">Comprehensive patient demographics, admissions, and longitudinal clinical history</p>
         </div>
-        <div class="patients-page-actions">
-          <button class="btn btn-primary" onclick="App.openModal('registerPatientModal')">
-            <span>➕ Register Patient</span>
-          </button>
+        <div class="patients-page-actions" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          ${['admin', 'doctor', 'staff'].includes(api.user?.role) ? `
+            <button class="btn btn-primary" onclick="App.openModal('registerPatientModal')">
+              <span>➕ Register Patient</span>
+            </button>
+            <button class="btn btn-secondary" onclick="App.openModal('admitPatientModal')">
+              <span>🛏️ Admit Patient</span>
+            </button>
+          ` : ''}
         </div>
       </div>
 

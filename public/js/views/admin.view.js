@@ -91,8 +91,10 @@ const AdminView = {
                   <div class="bed-ward">${b.ward_type} Ward • $${b.daily_rate}/day</div>
                   ${b.current_patient_name ? `
                     <div style="font-size: 0.75rem; font-weight: 600; color: var(--primary-dark); background: #e0f2fe; padding: 4px 6px; border-radius: 4px; margin-top: 4px;">
-                      👤 ${b.current_patient_name}
+                      <div>👤 ${b.current_patient_name}</div>
+                      <div style="font-size: 0.68rem; font-weight: 800; color: #0369a1;">ID: ${b.current_patient_id || '-'}</div>
                     </div>
+                    <button class="btn btn-secondary btn-sm" style="font-size: 0.675rem; padding: 2px 6px; width: 100%; margin-top: 0.35rem;" onclick="PatientsView.viewChart('${b.current_patient_id}')">Open Chart</button>
                   ` : `
                     <div style="font-size: 0.75rem; color: var(--accent-dark); margin-top: 4px;">
                       Ready for admission

@@ -108,11 +108,18 @@ const DepartmentsView = {
           </div>
 
           <h4 style="font-size: 0.95rem; font-weight: 700; color: var(--secondary); margin-bottom: 0.5rem;">Ward Beds (${d.beds?.length || 0})</h4>
-          <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 0.5rem;">
+          <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 0.55rem;">
             ${(d.beds || []).map(b => `
-              <div style="padding: 0.5rem; border: 1px solid var(--border-color); border-radius: 6px; font-size: 0.775rem; text-align: center; background: ${b.status === 'occupied' ? '#e0f2fe' : '#f0fdf4'};">
-                <div style="font-weight: 700;">${b.room_number}-${b.bed_number}</div>
-                <div style="color: var(--text-muted);">${b.status}</div>
+              <div style="padding: 0.65rem; border: 1px solid var(--border-color); border-radius: 8px; font-size: 0.775rem; text-align: center; background: ${b.status === 'occupied' ? '#e0f2fe' : '#f0fdf4'}; display: flex; flex-direction: column; gap: 0.25rem;">
+                <div style="font-weight: 800; color: var(--slate-900);">${b.room_number}-${b.bed_number}</div>
+                <div style="color: var(--text-muted); text-transform: capitalize;">${b.status}</div>
+                ${b.current_patient_name ? `
+                  <div style="font-weight: 700; color: #0c4a6e;">${b.current_patient_name}</div>
+                  <div style="font-size: 0.68rem; font-weight: 800; color: var(--primary);">ID: ${b.current_patient_id || '-'}</div>
+                  <button type="button" class="btn btn-secondary btn-sm" style="margin-top: 0.25rem; font-size: 0.68rem; padding: 0.25rem 0.45rem;" onclick="App.closeActiveModal(); PatientsView.viewChart('${b.current_patient_id}')">Open Chart</button>
+                ` : b.status === 'available' && ['admin', 'doctor', 'staff'].includes(api.user?.role) ? `
+                  <button type="button" class="btn btn-primary btn-sm" style="margin-top: 0.25rem; font-size: 0.68rem; padding: 0.25rem 0.45rem;" onclick="App.openModal('admitPatientModal', { bedId: '${b.id}' })">Admit Here</button>
+                ` : ''}
               </div>
             `).join('')}
           </div>
