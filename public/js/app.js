@@ -72,6 +72,9 @@ const App = {
       if (window.innerWidth > 1024) this.closeSidebar();
     });
 
+    // Automatically label operational tables for phone-friendly stacked cards
+    this.initMobileTableObserver();
+
     // Default route
     if (!api.isAuthenticated()) {
       this.navigate('login');
@@ -182,6 +185,7 @@ const App = {
     try {
       const html = await view.render();
       viewport.innerHTML = html;
+      this.enhanceMobileTables(viewport);
     } catch (err) {
       viewport.innerHTML = `
         <div class="content-card" style="padding: 2rem; text-align: center; color: var(--danger);">
@@ -219,7 +223,49 @@ const App = {
     if (!modal || !container) return;
 
     container.innerHTML = contentHtml;
+    this.enhanceMobileTables(container);
     modal.classList.add('active');
+  },
+
+  initMobileTableObserver() {
+    if (typeof MutationObserver === 'undefined' || this._tableObserver) return;
+    let scheduled = false;
+    const schedule = () => {
+      if (scheduled) return;
+      scheduled = true;
+      requestAnimationFrame(() => {
+        scheduled = false;
+        this.enhanceMobileTables(document);
+      });
+    };
+    this._tableObserver = new MutationObserver(schedule);
+    const viewport = document.getElementById('viewport-content');
+    const modalContent = document.getElementById('dynamic-modal-content');
+    if (viewport) this._tableObserver.observe(viewport, { childList: true, subtree: true });
+    if (modalContent) this._tableObserver.observe(modalContent, { childList: true, subtree: true });
+  },
+
+  enhanceMobileTables(root) {
+    const scope = root || document;
+    scope.querySelectorAll('table.data-table').forEach((table) => {
+      if (table.closest('.receipt-container')) return;
+      const headers = Array.from(table.querySelectorAll('thead th')).map((th) => th.textContent.trim());
+      if (!headers.length) return;
+      table.classList.add('mobile-card-table');
+      table.querySelectorAll('tbody tr').forEach((tr) => {
+        const cells = Array.from(tr.children).filter((el) => el.tagName === 'TD');
+        cells.forEach((td, idx) => {
+          if (td.hasAttribute('colspan')) return;
+          const label = headers[idx] || '';
+          if (label && !td.hasAttribute('data-label')) {
+            td.setAttribute('data-label', label);
+          }
+          if (/^actions?$/i.test(label) && !td.classList.contains('mobile-card-actions-cell')) {
+            td.classList.add('mobile-card-actions-cell');
+          }
+        });
+      });
+    });
   },
 
   closeActiveModal() {

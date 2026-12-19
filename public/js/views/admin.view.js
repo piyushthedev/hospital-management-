@@ -40,7 +40,7 @@ const AdminView = {
       </div>
 
       <!-- Tab Navigation -->
-      <div style="display: flex; gap: 0.5rem; border-bottom: 2px solid var(--border-color); margin-bottom: 1.5rem;">
+      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; border-bottom: 2px solid var(--border-color); margin-bottom: 1.5rem;">
         <button class="btn ${this.activeTab === 'beds' ? 'btn-primary' : 'btn-secondary'} btn-sm" onclick="AdminView.switchTab('beds')">
           🛏️ Bed & Ward Inventory (${beds.length})
         </button>
@@ -72,7 +72,7 @@ const AdminView = {
         <div class="content-card">
           <div class="card-header">
             <h2>Hospital Bed Matrix (Ward Layout)</h2>
-            <div style="display: flex; gap: 0.75rem; font-size: 0.8rem; align-items: center;">
+            <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; font-size: 0.8rem; align-items: center;">
               <span style="display: flex; align-items: center; gap: 4px;"><span style="width: 10px; height: 10px; background: var(--accent); border-radius: 2px;"></span> Available</span>
               <span style="display: flex; align-items: center; gap: 4px;"><span style="width: 10px; height: 10px; background: var(--primary); border-radius: 2px;"></span> Occupied</span>
               <span style="display: flex; align-items: center; gap: 4px;"><span style="width: 10px; height: 10px; background: var(--warning); border-radius: 2px;"></span> Maintenance</span>

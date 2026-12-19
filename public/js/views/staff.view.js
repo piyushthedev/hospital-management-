@@ -83,7 +83,7 @@ const StaffView = {
           <span class="search-icon">🔍</span>
           <input type="text" id="staff-search-input" class="search-input" placeholder="Search staff member by name, email, phone..." oninput="StaffView.handleFilter()">
         </div>
-        <div style="display: flex; gap: 0.5rem;">
+        <div class="patient-filter-group">
           <select id="staff-role-filter" class="select-filter" onchange="StaffView.handleFilter()">
             <option value="">All Roles</option>
             <option value="nurse">Nurse</option>

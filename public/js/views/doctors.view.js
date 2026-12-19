@@ -522,7 +522,7 @@ const DoctorsView = {
 
       App.showDynamicModal(`
         <div class="modal-header" style="background: linear-gradient(135deg, #0c4a6e 0%, #0284c7 100%); color: white; border-radius: var(--radius-xl) var(--radius-xl) 0 0; padding: 1.5rem 2rem;">
-          <div style="display: flex; gap: 1.25rem; align-items: center;">
+          <div style="display: flex; gap: 1.25rem; flex-wrap: wrap; align-items: center;">
             <div style="width: 64px; height: 64px; border-radius: 50%; background: #ffffff; color: var(--primary); display: flex; align-items: center; justify-content: center; font-size: 1.75rem; font-weight: 800; box-shadow: 0 6px 16px rgba(0,0,0,0.2);">
               ${doc.name.replace('Dr. ', '').split(' ').map(n => n[0]).join('').slice(0, 2)}
             </div>
@@ -541,7 +541,7 @@ const DoctorsView = {
         <div class="modal-body" style="padding: 1.5rem 2rem;">
           
           <!-- Modal Tab Buttons -->
-          <div style="display: flex; gap: 0.5rem; border-bottom: 2px solid #f1f5f9; padding-bottom: 0.5rem; margin-bottom: 1.25rem;">
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; border-bottom: 2px solid #f1f5f9; padding-bottom: 0.5rem; margin-bottom: 1.25rem;">
             <button id="modal-tab-btn-about" class="btn btn-primary" style="border-radius: 9999px; padding: 0.35rem 1rem; font-size: 0.825rem;" onclick="DoctorsView.switchModalTab('about')">
               📖 About & Credentials
             </button>

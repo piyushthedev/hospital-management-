@@ -182,7 +182,7 @@ const BillingView = {
               placeholder="Search by Invoice # or Patient name..." 
               oninput="BillingView.handleInvoicesFilter()">
           </div>
-          <div style="display: flex; gap: 0.5rem;">
+          <div class="patient-filter-group">
             <select id="billing-status-filter" class="select-filter" onchange="BillingView.handleInvoicesFilter()">
               <option value="">All Invoice Statuses</option>
               <option value="unpaid">Unpaid</option>
@@ -288,7 +288,7 @@ const BillingView = {
               placeholder="Search transactions by Payment #, Invoice #, Patient name, or Reference..." 
               oninput="BillingView.handlePaymentsFilter()">
           </div>
-          <div style="display: flex; gap: 0.5rem;">
+          <div class="patient-filter-group">
             <select id="payments-method-filter" class="select-filter" onchange="BillingView.handlePaymentsFilter()">
               <option value="">All Payment Methods</option>
               <option value="credit_card">Credit Card</option>
@@ -545,7 +545,7 @@ const BillingView = {
             }">${inv.status.replace('_', ' ')}</span>
           </td>
           <td>
-            <div style="display: flex; gap: 0.35rem;">
+            <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
               <button class="btn btn-secondary btn-sm" onclick="BillingView.viewReceipt('${inv.id}')">
                 🧾 Receipt
               </button>

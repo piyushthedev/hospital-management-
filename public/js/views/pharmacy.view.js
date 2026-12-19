@@ -84,7 +84,7 @@ const PharmacyView = {
       </div>
 
       <!-- Tab Switcher -->
-      <div style="display: flex; gap: 0.5rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem;">
+      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.5rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem;">
         <button id="pharm-tab-btn-inventory" class="btn ${this.currentTab === 'inventory' ? 'btn-primary' : 'btn-secondary'}" style="border-radius: 9999px; padding: 0.4rem 1rem; font-size: 0.825rem;" onclick="PharmacyView.switchTab('inventory')">
           Medication Formulary Inventory (${this.medicinesList.length})
         </button>
@@ -126,7 +126,7 @@ const PharmacyView = {
 
     return `
       <div class="content-card">
-        <div class="table-container">
+        <div class="table-responsive">
           <table class="data-table">
             <thead>
               <tr>
@@ -173,7 +173,7 @@ const PharmacyView = {
                       <span class="badge ${badgeClass}">${statusLabel}</span>
                     </td>
                     <td>
-                      <div style="display: flex; gap: 0.4rem;">
+                      <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
                         ${['admin', 'staff'].includes(api.user.role) ? `
                           <button class="btn btn-secondary btn-sm" onclick="PharmacyView.openAdjustStockModal('${med.id}')" title="Adjust Stock Quantity">
                             📦 Stock
@@ -204,7 +204,7 @@ const PharmacyView = {
 
     return `
       <div class="content-card">
-        <div class="table-container">
+        <div class="table-responsive">
           <table class="data-table">
             <thead>
               <tr>

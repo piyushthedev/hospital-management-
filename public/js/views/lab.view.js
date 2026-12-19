@@ -83,7 +83,7 @@ const LabView = {
       </div>
 
       <!-- Tab Switcher -->
-      <div style="display: flex; gap: 0.5rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem;">
+      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.5rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem;">
         <button id="tab-btn-orders" class="btn ${this.currentTab === 'orders' ? 'btn-primary' : 'btn-secondary'}" style="border-radius: 9999px; padding: 0.4rem 1rem; font-size: 0.825rem;" onclick="LabView.switchTab('orders')">
           Lab Orders & Diagnostic Results (${totalOrders})
         </button>
@@ -127,7 +127,7 @@ const LabView = {
 
     return `
       <div class="content-card">
-        <div class="table-container">
+        <div class="table-responsive">
           <table class="data-table">
             <thead>
               <tr>
@@ -182,7 +182,7 @@ const LabView = {
                       `}
                     </td>
                     <td>
-                      <div style="display: flex; gap: 0.4rem;">
+                      <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
                         <button class="btn btn-secondary btn-sm" onclick="LabView.viewOrderDetails('${order.id}')" title="View Diagnostic Details">
                           👁️ View
                         </button>
