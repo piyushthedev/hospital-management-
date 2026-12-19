@@ -265,20 +265,18 @@ const App = {
             <div class="modal-body">
               
               <!-- Patient Details & Selection Section -->
-              <div class="form-group" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 0.85rem; margin-bottom: 1.25rem;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.65rem;">
-                  <label class="form-label" style="margin-bottom: 0; font-weight: 700; color: var(--slate-800);">
+              <div class="form-group booking-patient-section">
+                <div class="booking-patient-header">
+                  <label class="form-label booking-patient-label">
                     👤 Patient Information
                   </label>
                   ${!isPatientUser ? `
-                    <div style="display: flex; gap: 0.25rem; background: #e2e8f0; padding: 2px; border-radius: 6px;">
-                      <button type="button" id="btn-patient-mode-existing" class="btn btn-sm" 
-                        style="background: white; color: var(--primary); padding: 3px 10px; font-size: 0.75rem; font-weight: 700; border-radius: 4px; border: none; cursor: pointer;" 
+                    <div class="booking-mode-toggle">
+                      <button type="button" id="btn-patient-mode-existing" class="btn btn-sm booking-mode-btn is-active" 
                         onclick="App.setBookingPatientMode('existing')">
                         Existing Patient
                       </button>
-                      <button type="button" id="btn-patient-mode-new" class="btn btn-sm" 
-                        style="background: transparent; color: #475569; padding: 3px 10px; font-size: 0.75rem; font-weight: 600; border-radius: 4px; border: none; cursor: pointer;" 
+                      <button type="button" id="btn-patient-mode-new" class="btn btn-sm booking-mode-btn" 
                         onclick="App.setBookingPatientMode('new')">
                         ➕ New Patient Intake
                       </button>
@@ -287,11 +285,11 @@ const App = {
                 </div>
 
                 ${isPatientUser && myPatient ? `
-                  <div style="background: white; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.75rem; display: flex; justify-content: space-between; align-items: center;">
-                    <div>
+                  <div class="booking-verified-card">
+                    <div class="booking-verified-info">
                       <strong style="color: var(--slate-900);">${myPatient.name}</strong> 
                       <span style="color: var(--primary); font-weight: 700;">(MRN: ${myPatient.id})</span>
-                      <div style="font-size: 0.75rem; color: var(--slate-600); margin-top: 2px;">
+                      <div class="booking-verified-meta">
                         📞 ${myPatient.phone} • ✉️ ${myPatient.email || api.user.email}
                       </div>
                     </div>
@@ -301,10 +299,10 @@ const App = {
                 ` : `
                   <!-- Existing Patient Search & Selection Pane -->
                   <div id="booking-patient-existing-pane">
-                    <div class="search-input-wrapper" style="margin-bottom: 0.5rem;">
+                    <div class="search-input-wrapper booking-search-full">
                       <span class="search-icon">🔍</span>
                       <input type="text" id="book-patient-search" class="search-input" 
-                        placeholder="Type to search by Patient Name, MRN (PAT-...), Phone..." 
+                        placeholder="Search by Patient Name, MRN, Phone..." 
                         oninput="App.filterBookingPatients()">
                     </div>
                     <select id="book-patient-id" class="form-select" onchange="App.updateBookingPatientPreview()">
@@ -315,37 +313,37 @@ const App = {
                   </div>
 
                   <!-- New Patient Instant Intake Pane -->
-                  <div id="booking-patient-new-pane" style="display: none; background: white; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.85rem;">
-                    <div style="font-size: 0.775rem; font-weight: 700; color: var(--primary); margin-bottom: 0.65rem; display: flex; align-items: center; gap: 4px;">
+                  <div id="booking-patient-new-pane" class="booking-new-pane" style="display: none;">
+                    <div class="form-section-heading">
                       ⚡ Instant Patient Intake & Record Creation
                     </div>
                     <div class="form-grid booking-form-grid">
-                      <div>
-                        <label style="font-size: 0.725rem; font-weight: 600; color: var(--slate-600);">First Name *</label>
-                        <input type="text" id="new-pat-fname" class="form-input" placeholder="e.g. John">
+                      <div class="form-field-stack">
+                        <label class="intake-label" for="new-pat-fname">First Name *</label>
+                        <input type="text" id="new-pat-fname" class="form-input" placeholder="e.g. John" autocomplete="given-name">
                       </div>
-                      <div>
-                        <label style="font-size: 0.725rem; font-weight: 600; color: var(--slate-600);">Last Name *</label>
-                        <input type="text" id="new-pat-lname" class="form-input" placeholder="e.g. Doe">
-                      </div>
-                    </div>
-                    <div class="form-grid booking-form-grid">
-                      <div>
-                        <label style="font-size: 0.725rem; font-weight: 600; color: var(--slate-600);">Phone Number *</label>
-                        <input type="tel" id="new-pat-phone" class="form-input" placeholder="+1 (555) 000-0000">
-                      </div>
-                      <div>
-                        <label style="font-size: 0.725rem; font-weight: 600; color: var(--slate-600);">Email Address</label>
-                        <input type="email" id="new-pat-email" class="form-input" placeholder="patient@example.com">
+                      <div class="form-field-stack">
+                        <label class="intake-label" for="new-pat-lname">Last Name *</label>
+                        <input type="text" id="new-pat-lname" class="form-input" placeholder="e.g. Doe" autocomplete="family-name">
                       </div>
                     </div>
                     <div class="form-grid booking-form-grid">
-                      <div>
-                        <label style="font-size: 0.725rem; font-weight: 600; color: var(--slate-600);">Date of Birth *</label>
+                      <div class="form-field-stack">
+                        <label class="intake-label" for="new-pat-phone">Phone Number *</label>
+                        <input type="tel" id="new-pat-phone" class="form-input" placeholder="+1 (555) 000-0000" inputmode="tel" autocomplete="tel">
+                      </div>
+                      <div class="form-field-stack">
+                        <label class="intake-label" for="new-pat-email">Email Address</label>
+                        <input type="email" id="new-pat-email" class="form-input" placeholder="patient@example.com" autocomplete="email">
+                      </div>
+                    </div>
+                    <div class="form-grid booking-form-grid">
+                      <div class="form-field-stack">
+                        <label class="intake-label" for="new-pat-dob">Date of Birth *</label>
                         <input type="date" id="new-pat-dob" class="form-input" value="1992-05-15">
                       </div>
-                      <div>
-                        <label style="font-size: 0.725rem; font-weight: 600; color: var(--slate-600);">Gender *</label>
+                      <div class="form-field-stack">
+                        <label class="intake-label" for="new-pat-gender">Gender *</label>
                         <select id="new-pat-gender" class="form-select">
                           <option value="Female">Female</option>
                           <option value="Male">Male</option>
@@ -354,12 +352,12 @@ const App = {
                       </div>
                     </div>
                     <div class="form-grid booking-form-grid booking-form-grid-last">
-                      <div>
-                        <label style="font-size: 0.725rem; font-weight: 600; color: var(--slate-600);">Insurance Provider</label>
+                      <div class="form-field-stack">
+                        <label class="intake-label" for="new-pat-insurance">Insurance Provider</label>
                         <input type="text" id="new-pat-insurance" class="form-input" placeholder="e.g. Blue Cross, Aetna">
                       </div>
-                      <div>
-                        <label style="font-size: 0.725rem; font-weight: 600; color: var(--slate-600);">Policy # / Claim ID</label>
+                      <div class="form-field-stack">
+                        <label class="intake-label" for="new-pat-policy">Policy # / Claim ID</label>
                         <input type="text" id="new-pat-policy" class="form-input" placeholder="e.g. POL-992810">
                       </div>
                     </div>
@@ -435,72 +433,90 @@ const App = {
     } else if (modalName === 'registerPatientModal') {
       const modalHtml = `
         <div class="modal-header">
-          <h3>Register New Patient Profile</h3>
-          <button class="modal-close-btn" onclick="App.closeActiveModal()">✕</button>
+          <div>
+            <h3>Register New Patient Profile</h3>
+            <p class="modal-subtitle">Mobile-ready patient intake & medical profile</p>
+          </div>
+          <button class="modal-close-btn" aria-label="Close registration modal" onclick="App.closeActiveModal()">✕</button>
         </div>
-        <form onsubmit="App.submitRegisterPatient(event)">
-          <div class="modal-body">
-            <div class="form-grid">
-              <div class="form-group">
-                <label class="form-label">First Name</label>
-                <input type="text" id="reg-fname" class="form-input" placeholder="e.g. Eleanor" required>
-              </div>
-              <div class="form-group">
-                <label class="form-label">Last Name</label>
-                <input type="text" id="reg-lname" class="form-input" placeholder="e.g. Vance" required>
-              </div>
-              <div class="form-group">
-                <label class="form-label">Date of Birth</label>
-                <input type="date" id="reg-dob" class="form-input" required value="1985-06-15">
-              </div>
-              <div class="form-group">
-                <label class="form-label">Gender</label>
-                <select id="reg-gender" class="form-select" required>
-                  <option value="Female">Female</option>
-                  <option value="Male">Male</option>
-                  <option value="Other">Other</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label class="form-label">Blood Group</label>
-                <select id="reg-blood" class="form-select">
-                  <option value="O+">O+</option>
-                  <option value="O-">O-</option>
-                  <option value="A+">A+</option>
-                  <option value="A-">A-</option>
-                  <option value="B+">B+</option>
-                  <option value="B-">B-</option>
-                  <option value="AB+">AB+</option>
-                  <option value="AB-">AB-</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label class="form-label">Phone Number</label>
-                <input type="tel" id="reg-phone" class="form-input" placeholder="+1 (555) 000-0000" required>
-              </div>
-              <div class="form-group">
-                <label class="form-label">Email Address</label>
-                <input type="email" id="reg-email" class="form-input" placeholder="patient@example.com">
-              </div>
-              <div class="form-group">
-                <label class="form-label">Insurance Provider</label>
-                <input type="text" id="reg-insurance" class="form-input" placeholder="e.g. Blue Cross Shield, Aetna, Cigna">
-              </div>
-              <div class="form-group">
-                <label class="form-label">Policy # / Insurance Claim ID</label>
-                <input type="text" id="reg-insurance-policy" class="form-input" placeholder="e.g. POL-992810">
+        <form class="modal-form" onsubmit="App.submitRegisterPatient(event)">
+          <div class="modal-body register-patient-body">
+            <div class="form-section-card">
+              <div class="form-section-heading">👤 Personal Details</div>
+              <div class="form-grid register-patient-grid">
+                <div class="form-group">
+                  <label class="form-label" for="reg-fname">First Name *</label>
+                  <input type="text" id="reg-fname" class="form-input" placeholder="e.g. Eleanor" autocomplete="given-name" required>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="reg-lname">Last Name *</label>
+                  <input type="text" id="reg-lname" class="form-input" placeholder="e.g. Vance" autocomplete="family-name" required>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="reg-dob">Date of Birth *</label>
+                  <input type="date" id="reg-dob" class="form-input" required value="1985-06-15">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="reg-gender">Gender *</label>
+                  <select id="reg-gender" class="form-select" required>
+                    <option value="Female">Female</option>
+                    <option value="Male">Male</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="reg-blood">Blood Group</label>
+                  <select id="reg-blood" class="form-select">
+                    <option value="O+">O+</option>
+                    <option value="O-">O-</option>
+                    <option value="A+">A+</option>
+                    <option value="A-">A-</option>
+                    <option value="B+">B+</option>
+                    <option value="B-">B-</option>
+                    <option value="AB+">AB+</option>
+                    <option value="AB-">AB-</option>
+                  </select>
+                </div>
               </div>
             </div>
-            <div class="form-group">
-              <label class="form-label">Residential Address</label>
-              <input type="text" id="reg-address" class="form-input" placeholder="Street, City, State, Zip">
+
+            <div class="form-section-card">
+              <div class="form-section-heading">📞 Contact Details</div>
+              <div class="form-grid register-patient-grid">
+                <div class="form-group">
+                  <label class="form-label" for="reg-phone">Phone Number *</label>
+                  <input type="tel" id="reg-phone" class="form-input" placeholder="+91 98765 43210" inputmode="tel" autocomplete="tel" required>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="reg-email">Email Address</label>
+                  <input type="email" id="reg-email" class="form-input" placeholder="patient@example.com" autocomplete="email">
+                </div>
+              </div>
+              <div class="form-group" style="margin-top: 0.9rem; margin-bottom: 0;">
+                <label class="form-label" for="reg-address">Residential Address</label>
+                <input type="text" id="reg-address" class="form-input" placeholder="Street, City, State, Zip" autocomplete="street-address">
+              </div>
             </div>
-            <div class="form-group">
-              <label class="form-label">Known Allergies (if any)</label>
-              <input type="text" id="reg-allergies" class="form-input" placeholder="e.g. Penicillin, Peanuts, Latex">
+
+            <div class="form-section-card">
+              <div class="form-section-heading">🛡️ Insurance & Medical Notes</div>
+              <div class="form-grid register-patient-grid">
+                <div class="form-group">
+                  <label class="form-label" for="reg-insurance">Insurance Provider</label>
+                  <input type="text" id="reg-insurance" class="form-input" placeholder="e.g. Blue Cross, Aetna, Cigna">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="reg-insurance-policy">Policy # / Claim ID</label>
+                  <input type="text" id="reg-insurance-policy" class="form-input" placeholder="e.g. POL-992810">
+                </div>
+              </div>
+              <div class="form-group" style="margin-top: 0.9rem; margin-bottom: 0;">
+                <label class="form-label" for="reg-allergies">Known Allergies (if any)</label>
+                <input type="text" id="reg-allergies" class="form-input" placeholder="e.g. Penicillin, Peanuts, Latex">
+              </div>
             </div>
           </div>
-          <div class="modal-footer">
+          <div class="modal-footer modal-footer-stacked-mobile">
             <button type="button" class="btn btn-secondary" onclick="App.closeActiveModal()">Cancel</button>
             <button type="submit" class="btn btn-primary">Complete Registration</button>
           </div>
@@ -522,13 +538,13 @@ const App = {
     if (mode === 'new') {
       if (existingPane) existingPane.style.display = 'none';
       if (newPane) newPane.style.display = 'block';
-      if (btnExisting) { btnExisting.style.background = 'transparent'; btnExisting.style.color = '#475569'; btnExisting.style.fontWeight = '600'; }
-      if (btnNew) { btnNew.style.background = 'white'; btnNew.style.color = 'var(--primary)'; btnNew.style.fontWeight = '700'; }
+      if (btnExisting) btnExisting.classList.remove('is-active');
+      if (btnNew) btnNew.classList.add('is-active');
     } else {
       if (existingPane) existingPane.style.display = 'block';
       if (newPane) newPane.style.display = 'none';
-      if (btnExisting) { btnExisting.style.background = 'white'; btnExisting.style.color = 'var(--primary)'; btnExisting.style.fontWeight = '700'; }
-      if (btnNew) { btnNew.style.background = 'transparent'; btnNew.style.color = '#475569'; btnNew.style.fontWeight = '600'; }
+      if (btnExisting) btnExisting.classList.add('is-active');
+      if (btnNew) btnNew.classList.remove('is-active');
       this.updateBookingPatientPreview();
     }
   },

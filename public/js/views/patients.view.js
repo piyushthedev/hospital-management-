@@ -15,12 +15,12 @@ const PatientsView = {
     }
 
     return `
-      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 2rem; flex-wrap: wrap; gap: 1rem;">
+      <div class="patients-page-header">
         <div>
-          <h2 style="font-size: 1.5rem; font-weight: 800; color: var(--slate-900); letter-spacing: -0.02em;">Patient Registry & Health Records</h2>
+          <h2 class="patients-page-title">Patient Registry & Health Records</h2>
           <p style="font-size: 0.875rem; color: var(--slate-500);">Comprehensive patient demographics, admissions, and longitudinal clinical history</p>
         </div>
-        <div>
+        <div class="patients-page-actions">
           <button class="btn btn-primary" onclick="App.openModal('registerPatientModal')">
             <span>➕ Register Patient</span>
           </button>
@@ -33,7 +33,7 @@ const PatientsView = {
           <span class="search-icon">🔍</span>
           <input type="text" id="patient-search-input" class="search-input" placeholder="Search by name, MRN, phone, email..." oninput="PatientsView.handleFilter()">
         </div>
-        <div style="display: flex; gap: 0.5rem;">
+        <div class="patient-filter-group">
           <select id="patient-status-filter" class="select-filter" onchange="PatientsView.handleFilter()">
             <option value="">All Patient Statuses</option>
             <option value="admitted">Admitted (Inpatient)</option>
@@ -54,10 +54,10 @@ const PatientsView = {
         </div>
       </div>
 
-      <!-- Patients Data Table -->
-      <div class="content-card">
+      <!-- Patients Data Table (stacks into cards on phones <= 768px) -->
+      <div class="content-card patients-card-shell">
         <div class="table-responsive">
-          <table class="data-table" id="patients-table">
+          <table class="data-table mobile-card-table" id="patients-table">
             <thead>
               <tr>
                 <th>MRN / ID</th>
@@ -90,36 +90,44 @@ const PatientsView = {
 
       return `
         <tr>
-          <td style="font-weight: 700; color: var(--primary);">${p.id}</td>
-          <td>
-            <div style="font-weight: 600; color: var(--secondary);">${p.name}</div>
-            <div style="font-size: 0.75rem; color: var(--text-muted);">${p.emergency_contact_name || ''}</div>
+          <td data-label="MRN / ID" style="font-weight: 700; color: var(--primary);"><span class="cell-value">${p.id}</span></td>
+          <td data-label="Patient Name">
+            <div class="cell-value">
+              <div style="font-weight: 600; color: var(--secondary);">${p.name}</div>
+              ${p.emergency_contact_name ? `<div style="font-size: 0.75rem; color: var(--text-muted);">${p.emergency_contact_name}</div>` : ''}
+            </div>
           </td>
-          <td>${age} yrs / ${p.gender}</td>
-          <td>
+          <td data-label="Age / Gender"><span class="cell-value">${age} yrs / ${p.gender}</span></td>
+          <td data-label="Blood Group">
             <span class="badge badge-info" style="font-weight: 700;">${p.blood_group || 'Unknown'}</span>
           </td>
-          <td>
-            <div>${p.phone}</div>
-            <div style="font-size: 0.75rem; color: var(--text-muted);">${p.email || '-'}</div>
+          <td data-label="Phone / Email">
+            <div class="cell-value">
+              <div class="cell-wrap-break">${p.phone}</div>
+              <div class="cell-wrap-break" style="font-size: 0.75rem; color: var(--text-muted);">${p.email || '-'}</div>
+            </div>
           </td>
-          <td>
-            <span class="badge ${
-              p.status === 'admitted' ? 'badge-primary' :
-              p.status === 'outpatient' ? 'badge-success' : 'badge-neutral'
-            }">${p.status}</span>
-            ${p.status === 'admitted' && p.room_number ? `
-              <div style="font-size: 0.725rem; color: var(--primary-dark); font-weight: 600; margin-top: 2px;">
-                🛏️ ${p.room_number} (${p.bed_number})
-              </div>
-            ` : ''}
+          <td data-label="Status / Bed">
+            <div class="cell-value">
+              <span class="badge ${
+                p.status === 'admitted' ? 'badge-primary' :
+                p.status === 'outpatient' ? 'badge-success' : 'badge-neutral'
+              }">${p.status}</span>
+              ${p.status === 'admitted' && p.room_number ? `
+                <div style="font-size: 0.725rem; color: var(--primary-dark); font-weight: 600; margin-top: 2px;">
+                  🛏️ ${p.room_number} (${p.bed_number})
+                </div>
+              ` : ''}
+            </div>
           </td>
-          <td>
-            <div style="font-size: 0.8rem;">${p.insurance_provider || 'Self-pay'}</div>
-            <div style="font-size: 0.7rem; color: var(--text-muted);">${p.insurance_policy_number || ''}</div>
+          <td data-label="Insurance">
+            <div class="cell-value">
+              <div class="cell-wrap-break" style="font-size: 0.8rem;">${p.insurance_provider || 'Self-pay'}</div>
+              ${p.insurance_policy_number ? `<div class="cell-wrap-break" style="font-size: 0.7rem; color: var(--text-muted);">${p.insurance_policy_number}</div>` : ''}
+            </div>
           </td>
-          <td>
-            <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+          <td data-label="Actions" class="mobile-card-actions-cell">
+            <div class="patient-row-actions">
               <button class="btn btn-secondary btn-sm" onclick="PatientsView.viewChart('${p.id}')">
                 📋 Chart
               </button>
@@ -183,9 +191,13 @@ const PatientsView = {
           <div class="patient-meta-grid">
             <div><strong>Status:</strong> <span class="badge ${p.status === 'admitted' ? 'badge-primary' : 'badge-neutral'}">${p.status}</span></div>
             <div><strong>Ward / Bed:</strong> ${p.room_number ? `${p.room_number} - ${p.bed_number}` : 'N/A'}</div>
-            <div><strong>Insurance:</strong> ${p.insurance_provider || 'None'}</div>
-            <div class="patient-meta-full"><strong>Known Allergies:</strong> <span style="color: var(--danger); font-weight: 600;">${p.allergies || 'No known allergies'}</span></div>
-            <div class="patient-meta-full"><strong>Chronic Conditions:</strong> ${p.chronic_conditions || 'None reported'}</div>
+            <div class="cell-wrap-break"><strong>Insurance:</strong> ${p.insurance_provider || 'None'}</div>
+            <div class="cell-wrap-break"><strong>Phone:</strong> ${p.phone || 'N/A'}</div>
+            <div class="cell-wrap-break"><strong>Email:</strong> ${p.email || 'N/A'}</div>
+            <div class="cell-wrap-break"><strong>Policy #:</strong> ${p.insurance_policy_number || 'N/A'}</div>
+            <div class="patient-meta-full cell-wrap-break"><strong>Address:</strong> ${p.address || 'Not provided'}</div>
+            <div class="patient-meta-full cell-wrap-break"><strong>Known Allergies:</strong> <span style="color: var(--danger); font-weight: 600;">${p.allergies || 'No known allergies'}</span></div>
+            <div class="patient-meta-full cell-wrap-break"><strong>Chronic Conditions:</strong> ${p.chronic_conditions || 'None reported'}</div>
           </div>
 
           <!-- Clinical Records & Vitals Timeline -->
@@ -196,8 +208,8 @@ const PatientsView = {
             ` : `
               <div style="display: flex; flex-direction: column; gap: 0.75rem;">
                 ${p.medical_records.map(r => `
-                  <div style="border-left: 3px solid var(--primary); padding-left: 1rem; background: #ffffff; border-radius: 0 8px 8px 0; border: 1px solid var(--border-color); padding: 0.85rem;">
-                    <div style="display: flex; justify-content: space-between; margin-bottom: 0.25rem;">
+                  <div class="clinical-record-item">
+                    <div class="clinical-record-header">
                       <span class="badge badge-info">${r.record_type}</span>
                       <span style="font-size: 0.75rem; color: var(--text-muted);">${r.created_at}</span>
                     </div>

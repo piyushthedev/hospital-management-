@@ -183,16 +183,16 @@ const LoginView = {
     const items = [];
     if (channels.email) {
       items.push(`
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; font-size:0.75rem; margin-top:0.35rem;">
-          <span>📧 Email: <strong>${this.escapeHtml(channels.email.target)}</strong></span>
+        <div class="otp-channel-row">
+          <span class="cell-wrap-break">📧 Email: <strong>${this.escapeHtml(channels.email.target)}</strong></span>
           ${statusBadge(channels.email.status, 'Email Sent')}
         </div>
       `);
     }
     if (channels.sms) {
       items.push(`
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; font-size:0.75rem; margin-top:0.35rem;">
-          <span>📱 SMS: <strong>${this.escapeHtml(channels.sms.target)}</strong></span>
+        <div class="otp-channel-row">
+          <span class="cell-wrap-break">📱 SMS: <strong>${this.escapeHtml(channels.sms.target)}</strong></span>
           ${statusBadge(channels.sms.status, 'SMS Sent')}
         </div>
       `);
@@ -264,7 +264,7 @@ const LoginView = {
         <div class="form-group">
           <label class="form-label" style="text-align: center;">Enter 6-Digit Security Code</label>
           <div class="otp-inputs-grid">
-            <input type="text" maxlength="6" id="otp-full-code" class="form-input" value="${this.escapeHtml(this.otpState.sentCode)}" style="text-align: center; font-size: 1.6rem; font-weight: 800; letter-spacing: 0.35em;" placeholder="Enter 6-digit OTP" required>
+            <input type="text" maxlength="6" inputmode="numeric" autocomplete="one-time-code" id="otp-full-code" class="form-input otp-full-code-input" value="${this.escapeHtml(this.otpState.sentCode)}" placeholder="Enter 6-digit OTP" required>
           </div>
         </div>
 
@@ -274,7 +274,7 @@ const LoginView = {
           Verify OTP & Sign In
         </button>
 
-        <div style="display: flex; justify-content: space-between; font-size: 0.8rem;">
+        <div class="otp-actions-row">
           <a href="javascript:void(0)" onclick="LoginView.resetOtpStep()" style="color: #64748b; text-decoration: none;">← Change Mobile / Email</a>
           <a href="javascript:void(0)" onclick="LoginView.resendOtp()" style="color: var(--primary); font-weight: 700; text-decoration: none;">Resend Code</a>
         </div>
@@ -506,18 +506,18 @@ const LoginView = {
 
       <form onsubmit="LoginView.handleRegister(event)">
         <div class="form-group">
-          <label class="form-label">Full Name</label>
-          <input type="text" id="reg-name" class="form-input" placeholder="e.g. Dr. Julian Bashir or Jane Doe" required>
+          <label class="form-label" for="reg-name">Full Name</label>
+          <input type="text" id="reg-name" class="form-input" placeholder="e.g. Jane Doe" autocomplete="name" required>
         </div>
 
         <div class="form-group">
-          <label class="form-label">Email Address</label>
-          <input type="email" id="reg-email" class="form-input" placeholder="name@hospital.org" required>
+          <label class="form-label" for="reg-email">Email Address</label>
+          <input type="email" id="reg-email" class="form-input" placeholder="name@hospital.org" autocomplete="email" required>
         </div>
 
-        <div class="form-grid">
+        <div class="form-grid" style="margin-bottom: 1rem;">
           <div class="form-group">
-            <label class="form-label">Account Role</label>
+            <label class="form-label" for="reg-role">Account Role</label>
             <select id="reg-role" class="form-select">
               <option value="patient">Patient (Inpatient / Outpatient)</option>
               <option value="staff">Clinical Staff / Nurse</option>
@@ -527,19 +527,19 @@ const LoginView = {
           </div>
 
           <div class="form-group">
-            <label class="form-label">Phone Number (for OTP)</label>
-            <input type="tel" id="reg-phone" class="form-input" placeholder="+91 98765 43210" value="" required>
+            <label class="form-label" for="reg-phone">Phone Number (for OTP)</label>
+            <input type="tel" id="reg-phone" class="form-input" placeholder="+91 98765 43210" inputmode="tel" autocomplete="tel" value="" required>
           </div>
         </div>
 
-        <div class="form-grid">
+        <div class="form-grid" style="margin-bottom: 1rem;">
           <div class="form-group">
-            <label class="form-label">Password</label>
-            <input type="password" id="reg-pass" class="form-input" placeholder="Min. 6 chars" required minlength="6">
+            <label class="form-label" for="reg-pass">Password</label>
+            <input type="password" id="reg-pass" class="form-input" placeholder="Min. 6 chars" autocomplete="new-password" required minlength="6">
           </div>
           <div class="form-group">
-            <label class="form-label">Confirm Password</label>
-            <input type="password" id="reg-pass-confirm" class="form-input" placeholder="Repeat password" required minlength="6">
+            <label class="form-label" for="reg-pass-confirm">Confirm Password</label>
+            <input type="password" id="reg-pass-confirm" class="form-input" placeholder="Repeat password" autocomplete="new-password" required minlength="6">
           </div>
         </div>
 

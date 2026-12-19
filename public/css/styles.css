@@ -2507,6 +2507,505 @@ img, svg, video, canvas {
   }
 }
 
+/* ==========================================================================
+   Phone-First Patient Registration, Intake & Registry Cards
+   Zero horizontal scroll & zero auto-zoom without "Desktop site" mode
+   ========================================================================== */
+
+/* Make every modal <form> a flex column so .modal-body scrolls and footer stays pinned */
+.modal-container > form,
+.modal-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.modal-header {
+  flex-shrink: 0;
+}
+
+.modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.modal-footer {
+  flex-shrink: 0;
+}
+
+.modal-subtitle {
+  margin: 0.2rem 0 0;
+  font-size: 0.775rem;
+  color: var(--slate-500);
+}
+
+/* Prevent double vertical spacing inside grids & keep inputs strictly bounded */
+.form-grid .form-group {
+  margin-bottom: 0;
+}
+
+.form-input,
+.form-select,
+.form-textarea,
+.search-input,
+.select-filter {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.cell-wrap-break {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Patient Registry Header & Filter Group */
+.patients-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1.5rem;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.patients-page-title {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--slate-900);
+  letter-spacing: -0.02em;
+}
+
+.patient-filter-group {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.patient-filter-group .select-filter {
+  width: auto;
+}
+
+.patient-row-actions {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+/* Registration & Instant Intake Section Cards */
+.register-patient-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.form-section-card {
+  background: #f8fafc;
+  border: 1px solid var(--slate-200);
+  border-radius: var(--radius-md);
+  padding: 1rem;
+}
+
+.form-section-heading {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--primary-dark, var(--primary));
+  margin-bottom: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.register-patient-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.form-field-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.intake-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--slate-600);
+}
+
+/* Booking Patient Section */
+.booking-patient-section {
+  background: #f8fafc;
+  border: 1px solid var(--slate-200);
+  border-radius: 12px;
+  padding: 0.9rem;
+  margin-bottom: 1.15rem;
+}
+
+.booking-patient-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.7rem;
+}
+
+.booking-patient-label {
+  margin-bottom: 0;
+  font-weight: 700;
+  color: var(--slate-800);
+}
+
+.booking-mode-toggle {
+  display: flex;
+  gap: 0.25rem;
+  background: #e2e8f0;
+  padding: 3px;
+  border-radius: 8px;
+}
+
+.booking-mode-btn {
+  background: transparent;
+  color: #475569;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: 6px;
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.booking-mode-btn.is-active {
+  background: #ffffff;
+  color: var(--primary);
+  font-weight: 700;
+  box-shadow: var(--shadow-sm);
+}
+
+.booking-verified-card {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 0.75rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.booking-verified-info {
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.booking-verified-meta {
+  font-size: 0.775rem;
+  color: var(--slate-600);
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.booking-search-full {
+  max-width: none;
+  width: 100%;
+  margin-bottom: 0.5rem;
+}
+
+.booking-new-pane {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 0.9rem;
+}
+
+/* Clinical Chart Record Cards */
+.clinical-record-item {
+  border: 1px solid var(--border-color, var(--slate-200));
+  border-left: 3px solid var(--primary);
+  background: #ffffff;
+  border-radius: 0 8px 8px 0;
+  padding: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.clinical-record-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.3rem;
+}
+
+/* OTP Mobile Wrapping & Fluid Sizing */
+.otp-channel-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.5rem;
+  font-size: 0.75rem;
+  margin-top: 0.35rem;
+}
+
+.otp-full-code-input {
+  text-align: center;
+  font-size: clamp(1.15rem, 5vw, 1.55rem);
+  font-weight: 800;
+  letter-spacing: clamp(0.16em, 1.8vw, 0.35em);
+}
+
+.otp-actions-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+}
+
+/* Tablet & Phone Refinements (<= 768px) */
+@media (max-width: 768px) {
+  /* Prevent mobile Safari/Chrome auto-zoom on input focus */
+  .form-input,
+  .form-select,
+  .form-textarea,
+  .search-input,
+  .select-filter {
+    font-size: 16px;
+    min-height: 44px;
+  }
+
+  .form-textarea {
+    min-height: 92px;
+  }
+
+  .form-label {
+    font-size: 0.85rem;
+  }
+
+  .modal-overlay {
+    padding: 0.5rem 0.5rem 0;
+    align-items: flex-end;
+  }
+
+  .modal-container {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100dvh - 0.75rem);
+    border-radius: 20px 20px 0 0;
+  }
+
+  .modal-header {
+    padding: 1rem 1.15rem;
+  }
+
+  .modal-body {
+    padding: 1rem 1.15rem;
+  }
+
+  .modal-footer {
+    padding: 0.85rem 1.15rem max(1rem, env(safe-area-inset-bottom));
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  .modal-footer-stacked-mobile {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .modal-footer-stacked-mobile .btn {
+    width: 100%;
+    min-height: 46px;
+  }
+
+  .register-patient-grid {
+    grid-template-columns: 1fr;
+    gap: 0.8rem;
+  }
+
+  .form-section-card {
+    padding: 0.85rem;
+  }
+
+  .patients-page-title {
+    font-size: 1.25rem;
+  }
+
+  .patients-page-actions,
+  .patients-page-actions .btn,
+  .patient-filter-group {
+    width: 100%;
+  }
+
+  .patient-filter-group .select-filter {
+    flex: 1 1 calc(50% - 0.25rem);
+    width: 100%;
+  }
+
+  /* Transform 8-column Patients table into stacked phone cards */
+  .patients-card-shell {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    overflow: visible;
+  }
+
+  .patients-card-shell .table-responsive {
+    overflow-x: visible;
+  }
+
+  .mobile-card-table,
+  .mobile-card-table tbody,
+  .mobile-card-table tr,
+  .mobile-card-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .mobile-card-table thead {
+    display: none;
+  }
+
+  .mobile-card-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .mobile-card-table tbody tr {
+    background: #ffffff;
+    border: 1px solid var(--slate-200);
+    border-radius: var(--radius-lg);
+    padding: 0.85rem 1rem;
+    box-shadow: var(--shadow-sm);
+  }
+
+  .mobile-card-table td {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.45rem 0;
+    border-bottom: 1px dashed var(--slate-100);
+    text-align: right;
+    font-size: 0.85rem;
+  }
+
+  .mobile-card-table td .cell-value {
+    min-width: 0;
+    flex: 1 1 auto;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+
+  .mobile-card-table td::before {
+    content: attr(data-label);
+    font-size: 0.72rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--slate-400);
+    text-align: left;
+    flex-shrink: 0;
+    padding-top: 2px;
+  }
+
+  .mobile-card-table td[colspan] {
+    display: block;
+    text-align: center;
+    border-bottom: none;
+  }
+
+  .mobile-card-table td[colspan]::before {
+    content: none;
+  }
+
+  .mobile-card-table td.mobile-card-actions-cell {
+    display: block;
+    border-bottom: none;
+    padding-top: 0.75rem;
+    padding-bottom: 0;
+    text-align: left;
+  }
+
+  .mobile-card-table td.mobile-card-actions-cell::before {
+    content: none;
+  }
+
+  .patient-row-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.45rem;
+  }
+
+  .patient-row-actions .btn {
+    width: 100%;
+    min-height: 40px;
+    padding: 0.45rem 0.5rem;
+    font-size: 0.78rem;
+  }
+
+  .booking-mode-toggle {
+    width: 100%;
+  }
+
+  .booking-mode-btn {
+    flex: 1 1 0;
+    text-align: center;
+    min-height: 38px;
+  }
+}
+
+/* Compact Phones (<= 480px, down to 320px) */
+@media (max-width: 480px) {
+  .modal-overlay {
+    padding: 0;
+  }
+
+  .modal-container {
+    max-height: 96dvh;
+    border-radius: 18px 18px 0 0;
+  }
+
+  .patient-filter-group .select-filter {
+    flex: 1 1 100%;
+  }
+
+  .booking-patient-section,
+  .booking-new-pane,
+  .form-section-card {
+    padding: 0.75rem;
+  }
+
+  .patient-row-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .patient-row-actions .btn:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .login-page-shell {
+    padding: max(0.75rem, env(safe-area-inset-top)) max(0.65rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(0.65rem, env(safe-area-inset-left));
+  }
+
+  .login-card {
+    padding: 1.35rem 1rem;
+    border-radius: 20px;
+  }
+}
+
 
 
 
