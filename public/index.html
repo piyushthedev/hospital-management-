@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Metropolitan General - HealthTech Hospital Management System</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,6 +12,8 @@
 </head>
 <body>
   <div id="app-root">
+    <!-- Mobile/Tablet Drawer Backdrop -->
+    <div class="sidebar-backdrop" id="sidebar-backdrop" onclick="App.closeSidebar()"></div>
 
     <!-- Left Navigation Sidebar -->
     <aside class="sidebar" id="sidebar">
@@ -21,6 +23,7 @@
           <h1>Metro General</h1>
           <span>Hospital System</span>
         </div>
+        <button type="button" class="sidebar-close-btn" aria-label="Close navigation menu" onclick="App.closeSidebar()">✕</button>
       </div>
 
       <nav class="sidebar-nav">
@@ -91,6 +94,7 @@
       <!-- Topbar Header -->
       <header class="topbar" id="topbar">
         <div class="topbar-left">
+          <button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Open navigation menu" aria-controls="sidebar" aria-expanded="false" onclick="App.toggleSidebar()">☰</button>
           <h2 class="page-title" id="page-title">Executive Dashboard</h2>
         </div>
 
@@ -108,8 +112,8 @@
           </div>
 
           <!-- Emergency Hotline Pill -->
-          <div style="background: #fef2f2; color: #991b1b; padding: 0.35rem 0.75rem; border-radius: 9999px; font-size: 0.775rem; font-weight: 700; border: 1px solid #fee2e2; display: flex; align-items: center; gap: 0.4rem;">
-            <span>🚨 Hotline: 911 / (555) 911-0000</span>
+          <div class="emergency-hotline-pill" title="Emergency Hotline: 911 / (555) 911-0000">
+            <span>🚨 <span class="hotline-full">Hotline: 911 / (555) 911-0000</span><span class="hotline-short">911</span></span>
           </div>
         </div>
       </header>

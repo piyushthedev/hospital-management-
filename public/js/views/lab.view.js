@@ -213,7 +213,7 @@ const LabView = {
     }
 
     return `
-      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1.25rem;">
+      <div class="card-grid-responsive">
         ${this.testsList.map(test => `
           <div class="content-card" style="display: flex; flex-direction: column; justify-content: space-between;">
             <div>

@@ -180,12 +180,12 @@ const PatientsView = {
         <div class="modal-body" style="display: flex; flex-direction: column; gap: 1.25rem;">
           
           <!-- Key Info Highlights -->
-          <div style="background: #f8fafc; padding: 1rem; border-radius: 8px; border: 1px solid var(--border-color); display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; font-size: 0.825rem;">
+          <div class="patient-meta-grid">
             <div><strong>Status:</strong> <span class="badge ${p.status === 'admitted' ? 'badge-primary' : 'badge-neutral'}">${p.status}</span></div>
             <div><strong>Ward / Bed:</strong> ${p.room_number ? `${p.room_number} - ${p.bed_number}` : 'N/A'}</div>
             <div><strong>Insurance:</strong> ${p.insurance_provider || 'None'}</div>
-            <div style="grid-column: span 3;"><strong>Known Allergies:</strong> <span style="color: var(--danger); font-weight: 600;">${p.allergies || 'No known allergies'}</span></div>
-            <div style="grid-column: span 3;"><strong>Chronic Conditions:</strong> ${p.chronic_conditions || 'None reported'}</div>
+            <div class="patient-meta-full"><strong>Known Allergies:</strong> <span style="color: var(--danger); font-weight: 600;">${p.allergies || 'No known allergies'}</span></div>
+            <div class="patient-meta-full"><strong>Chronic Conditions:</strong> ${p.chronic_conditions || 'None reported'}</div>
           </div>
 
           <!-- Clinical Records & Vitals Timeline -->

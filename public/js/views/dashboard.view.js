@@ -131,7 +131,7 @@ const DashboardView = {
       </div>
 
       <!-- Two-column Section: Visual Clinical Flow & Doctor Roster -->
-      <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem; margin-bottom: 2rem;">
+      <div class="dashboard-main-grid">
         
         <!-- Today's Appointments with HealthTech Design -->
         <div class="content-card" style="margin-bottom: 0;">

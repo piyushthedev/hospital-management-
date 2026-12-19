@@ -59,6 +59,19 @@ const App = {
       });
     }
 
+    // Close mobile sidebar or modal on Escape
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        this.closeSidebar();
+        this.closeActiveModal();
+      }
+    });
+
+    // Ensure drawer resets when resizing to desktop
+    window.addEventListener('resize', () => {
+      if (window.innerWidth > 1024) this.closeSidebar();
+    });
+
     // Default route
     if (!api.isAuthenticated()) {
       this.navigate('login');
@@ -67,7 +80,29 @@ const App = {
     }
   },
 
+  toggleSidebar() {
+    const sidebar = document.getElementById('sidebar');
+    const backdrop = document.getElementById('sidebar-backdrop');
+    const btn = document.getElementById('mobile-menu-btn');
+    if (!sidebar) return;
+    const isOpen = sidebar.classList.toggle('open');
+    if (backdrop) backdrop.classList.toggle('active', isOpen);
+    if (btn) btn.setAttribute('aria-expanded', String(isOpen));
+    document.body.classList.toggle('sidebar-open', isOpen);
+  },
+
+  closeSidebar() {
+    const sidebar = document.getElementById('sidebar');
+    const backdrop = document.getElementById('sidebar-backdrop');
+    const btn = document.getElementById('mobile-menu-btn');
+    if (sidebar) sidebar.classList.remove('open');
+    if (backdrop) backdrop.classList.remove('active');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+    document.body.classList.remove('sidebar-open');
+  },
+
   async navigate(viewName) {
+    this.closeSidebar();
     if (!api.isAuthenticated() && viewName !== 'login') {
       viewName = 'login';
     }
@@ -85,12 +120,14 @@ const App = {
     const sidebar = document.getElementById('sidebar');
 
     if (viewName === 'login') {
+      document.body.classList.add('is-login');
       sidebar.style.display = 'none';
       topbar.style.display = 'none';
       viewport.innerHTML = view.render();
       return;
     }
 
+    document.body.classList.remove('is-login');
     sidebar.style.display = 'flex';
     topbar.style.display = 'flex';
 
@@ -282,7 +319,7 @@ const App = {
                     <div style="font-size: 0.775rem; font-weight: 700; color: var(--primary); margin-bottom: 0.65rem; display: flex; align-items: center; gap: 4px;">
                       ⚡ Instant Patient Intake & Record Creation
                     </div>
-                    <div class="form-grid" style="grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 0.5rem;">
+                    <div class="form-grid booking-form-grid">
                       <div>
                         <label style="font-size: 0.725rem; font-weight: 600; color: var(--slate-600);">First Name *</label>
                         <input type="text" id="new-pat-fname" class="form-input" placeholder="e.g. John">
@@ -292,7 +329,7 @@ const App = {
                         <input type="text" id="new-pat-lname" class="form-input" placeholder="e.g. Doe">
                       </div>
                     </div>
-                    <div class="form-grid" style="grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 0.5rem;">
+                    <div class="form-grid booking-form-grid">
                       <div>
                         <label style="font-size: 0.725rem; font-weight: 600; color: var(--slate-600);">Phone Number *</label>
                         <input type="tel" id="new-pat-phone" class="form-input" placeholder="+1 (555) 000-0000">
@@ -302,7 +339,7 @@ const App = {
                         <input type="email" id="new-pat-email" class="form-input" placeholder="patient@example.com">
                       </div>
                     </div>
-                    <div class="form-grid" style="grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 0.5rem;">
+                    <div class="form-grid booking-form-grid">
                       <div>
                         <label style="font-size: 0.725rem; font-weight: 600; color: var(--slate-600);">Date of Birth *</label>
                         <input type="date" id="new-pat-dob" class="form-input" value="1992-05-15">
@@ -316,7 +353,7 @@ const App = {
                         </select>
                       </div>
                     </div>
-                    <div class="form-grid" style="grid-template-columns: 1fr 1fr; gap: 0.5rem;">
+                    <div class="form-grid booking-form-grid booking-form-grid-last">
                       <div>
                         <label style="font-size: 0.725rem; font-weight: 600; color: var(--slate-600);">Insurance Provider</label>
                         <input type="text" id="new-pat-insurance" class="form-input" placeholder="e.g. Blue Cross, Aetna">

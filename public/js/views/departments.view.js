@@ -30,7 +30,7 @@ const DepartmentsView = {
       </div>
 
       <!-- Departments Grid -->
-      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1.25rem;">
+      <div class="card-grid-responsive">
         ${departments.map(d => {
           const occupancy = d.bed_count > 0 ? Math.round((d.occupied_beds / d.bed_count) * 100) : 0;
           return `

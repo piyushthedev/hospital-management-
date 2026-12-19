@@ -274,7 +274,7 @@ const BillingView = {
               No saved payment methods yet. Click <strong>➕ Add New Method</strong> to save a card, UPI ID, or bank account.
             </div>
           ` : `
-            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 1rem;">
+            <div class="pm-saved-grid">
               ${paymentMethods.map(pm => this.renderSavedMethodCard(pm)).join('')}
             </div>
           `}
@@ -850,7 +850,7 @@ const BillingView = {
         <div class="form-group" style="margin-bottom: 0.6rem;">
           <input type="text" id="pm-card-number" class="form-input" placeholder="Card Number (e.g. 4242 4242 4242 4242)" value="${cardVal}">
         </div>
-        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.5rem;">
+        <div class="pm-card-row">
           <input type="text" id="pm-card-holder" class="form-input" placeholder="Name on Card" value="${api.user?.name || ''}">
           <input type="text" id="pm-card-expiry" class="form-input" placeholder="MM/YY" value="${expVal}">
           <input type="password" id="pm-card-cvv" class="form-input" placeholder="CVV" maxlength="4" value="${savedPm ? '123' : ''}">
@@ -896,7 +896,7 @@ const BillingView = {
         <div style="font-size: 0.775rem; font-weight: 700; color: var(--slate-700); margin-bottom: 0.5rem;">
           🏦 Net Banking / Direct Bank Transfer
         </div>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
+        <div class="pm-two-col">
           <select id="pm-bank-name" class="form-select">
             <option value="HDFC Bank">HDFC Bank</option>
             <option value="ICICI Bank">ICICI Bank</option>
@@ -929,7 +929,7 @@ const BillingView = {
         <div style="font-size: 0.775rem; font-weight: 700; color: var(--slate-700); margin-bottom: 0.5rem;">
           🛡️ Health Insurance Claim Settlement
         </div>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
+        <div class="pm-two-col">
           <input type="text" id="pm-ins-provider" class="form-input" placeholder="Insurer (e.g. Blue Cross)" value="${savedPm?.provider || ''}">
           <input type="text" id="pm-ins-claim" class="form-input" placeholder="Policy / Pre-Auth #" value="${savedPm?.masked_account || ''}">
         </div>
@@ -1176,7 +1176,7 @@ const BillingView = {
               </div>
 
               <div id="invoice-items-rows" style="display: flex; flex-direction: column; gap: 0.5rem;">
-                <div class="invoice-item-row" style="display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 0.5rem; align-items: center;">
+                <div class="invoice-item-row">
                   <input type="text" class="form-input inv-item-desc" placeholder="Service description..." value="Specialist Clinical Consultation" required>
                   <select class="form-select inv-item-type">
                     <option value="consultation">Consultation</option>
@@ -1215,7 +1215,6 @@ const BillingView = {
 
     const row = document.createElement('div');
     row.className = 'invoice-item-row';
-    row.style.cssText = 'display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 0.5rem; align-items: center;';
     row.innerHTML = `
       <input type="text" class="form-input inv-item-desc" placeholder="Service description..." required>
       <select class="form-select inv-item-type">
