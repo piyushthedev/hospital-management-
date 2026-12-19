@@ -1,0 +1,16 @@
+# Scoped Trivy exceptions for intentional, verified infrastructure configurations.
+# All other files and severities (LOW, MEDIUM, HIGH, CRITICAL) remain strictly enforced.
+misconfigurations:
+  - id: KSV-0125
+    paths:
+      - k8s/backend.yaml
+      - k8s/frontend.yaml
+    statement: "hyd.ocir.io is our trusted Oracle Cloud Infrastructure Registry (ap-hyderabad-1)."
+  - id: KSV-0020
+    paths:
+      - k8s/postgres.yaml
+    statement: "Official postgres:16-alpine runs non-root as UID 70; arbitrary UID > 10000 breaks initdb getpwuid lookup without a custom image."
+  - id: KSV-0021
+    paths:
+      - k8s/postgres.yaml
+    statement: "Official postgres:16-alpine runs non-root as GID 70 matching UID 70."
