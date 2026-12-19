@@ -192,7 +192,7 @@ pipeline {
                     string(credentialsId: 'hms-jwt-secret', variable: 'TF_VAR_jwt_secret')
                 ]) {
                     sh '''
-                        set -euo pipefail
+                        set -eu
                         TF_DIR="terraform/app"
                         if [ "${CREATE_OCI_INFRA:-false}" = "true" ]; then
                             TF_DIR="terraform/oci"
