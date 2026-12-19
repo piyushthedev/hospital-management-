@@ -15,7 +15,7 @@ public class WebConfig implements WebMvcConfigurer {
 
     public WebConfig(
             AuthInterceptor authInterceptor,
-            @Value("${app.cors.allowed-origins:http://localhost:3000,http://127.0.0.1:3000,http://129.225.67.7}") String[] allowedOrigins
+            @Value("${app.cors.allowed-origins:http://localhost:3000,http://127.0.0.1:3000,http://129.225.67.7,https://129.225.67.7.sslip.io}") String[] allowedOrigins
     ) {
         this.authInterceptor = authInterceptor;
         this.allowedOrigins = allowedOrigins;
