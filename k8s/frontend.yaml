@@ -17,19 +17,21 @@ spec:
     spec:
       securityContext:
         runAsNonRoot: true
-        runAsUser: 1000
-        runAsGroup: 1000
-        fsGroup: 1000
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: hospital-frontend
-          image: hyd.ocir.io/REPLACE_NAMESPACE/hospital-frontend:latest
-          imagePullPolicy: Always
+          image: hyd.ocir.io/REPLACE_NAMESPACE/hospital-frontend:1.0.0
+          imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
             capabilities:
               drop: ["ALL"]
           ports:

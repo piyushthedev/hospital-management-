@@ -15,12 +15,12 @@ FROM eclipse-temurin:21-jre-alpine AS runtime
 WORKDIR /app
 
 RUN apk add --no-cache curl tzdata \
-    && addgroup -S spring \
-    && adduser -S spring -G spring
+    && addgroup -g 10001 -S spring \
+    && adduser -u 10001 -S spring -G spring
 
-COPY --from=builder --chown=spring:spring /build/target/hospital-management-*.jar /app/app.jar
+COPY --from=builder --chown=10001:10001 /build/target/hospital-management-*.jar /app/app.jar
 
-USER spring
+USER 10001:10001
 
 EXPOSE 8080
 

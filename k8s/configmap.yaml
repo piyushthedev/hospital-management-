@@ -5,11 +5,9 @@ metadata:
   namespace: hospital-management
 data:
   SPRING_DATASOURCE_URL: jdbc:postgresql://hospital-db:5432/hospital_db
-  SPRING_DATASOURCE_USERNAME: hospital_user
   POSTGRES_DB: hospital_db
   POSTGRES_USER: hospital_user
   BACKEND_URL: http://hospital-backend:8080
   OTP_EXPOSE_CODE: "true"
   OTP_REQUIRE_LIVE_DELIVERY: "false"
   OTP_DEFAULT_COUNTRY_CODE: "+91"
-  SMTP_PORT: "587"
