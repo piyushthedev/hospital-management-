@@ -1,14 +1,503 @@
 /**
- * Hospital Dashboard View - Design4Users & Tubik Studio HealthTech Aesthetic
+ * Hospital Dashboard View - Role-Aware Clinical & Operational Portal
+ * Shows signed-in user name & role, doctor patient/bed/lab workspace with Mark Visited,
+ * patient appointments & lab reports, accountant financials, and admin overview.
  */
 const DashboardView = {
+  escapeHtml(str) {
+    return String(str ?? '').replace(/[&<>"']/g, (ch) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[ch]));
+  },
+
+  roleMeta(role) {
+    const map = {
+      admin: { icon: '👑', label: 'ADMIN', title: 'Hospital Clinical Intelligence' },
+      doctor: { icon: '🩺', label: 'DOCTOR', title: 'Attending Physician Workspace' },
+      patient: { icon: '👤', label: 'PATIENT', title: 'Personal Patient Health Portal' },
+      accountant: { icon: '💳', label: 'ACCOUNTANT', title: 'Accounts & Revenue Portal' },
+      staff: { icon: '📋', label: 'STAFF', title: 'Clinical Staff & Triage Console' },
+      lab_staff: { icon: '🧪', label: 'LAB STAFF', title: 'Laboratory & Pathology Portal' }
+    };
+    return map[role] || { icon: '👤', label: String(role || 'USER').toUpperCase(), title: 'Hospital Portal' };
+  },
+
+  formatBedBadge(patient) {
+    if (!patient) return '<span class="badge badge-neutral">Outpatient</span>';
+    if (patient.status === 'admitted' && patient.room_number) {
+      return `
+        <div class="bed-location-pill is-admitted">
+          🛏️ ${this.escapeHtml(patient.ward_type || 'Inpatient')} • Room ${this.escapeHtml(patient.room_number)} • Bed ${this.escapeHtml(patient.bed_number || '-')}
+        </div>
+      `;
+    }
+    if (patient.status === 'admitted') {
+      return '<span class="badge badge-warning">🛏️ Admitted (Bed Pending)</span>';
+    }
+    if (patient.status === 'discharged') {
+      return '<span class="badge badge-neutral">Discharged</span>';
+    }
+    return '<span class="badge badge-success">Outpatient</span>';
+  },
+
+  formatLatestLab(orders) {
+    if (!orders || orders.length === 0) {
+      return '<span style="font-size: 0.75rem; color: var(--slate-400); font-style: italic;">No lab orders yet</span>';
+    }
+    const latest = orders[0];
+    const ready = latest.status === 'completed';
+    const badgeClass = ready ? 'badge-success' : latest.status === 'in_analysis' ? 'badge-info' : 'badge-warning';
+    const statusText = ready ? 'Report Ready' : latest.status.replace('_', ' ');
+    return `
+      <div style="display: flex; flex-direction: column; gap: 0.2rem; align-items: flex-start;">
+        <span class="badge ${badgeClass}" style="font-size: 0.68rem;">🧪 ${this.escapeHtml(statusText)}</span>
+        <div style="font-size: 0.76rem; font-weight: 700; color: var(--slate-800);">${this.escapeHtml(latest.test_name)}</div>
+        ${latest.result_value ? `<div class="cell-wrap-break" style="font-size: 0.72rem; color: var(--slate-600);">${this.escapeHtml(latest.result_value)}</div>` : ''}
+        ${latest.report_file_name ? `
+          <button type="button" class="lab-file-badge" onclick="LabView.downloadReport('${this.escapeHtml(latest.id)}', '${this.escapeHtml(latest.report_file_name)}')">
+            ⬇️ ${this.escapeHtml(latest.report_file_name)}
+          </button>
+        ` : ''}
+      </div>
+    `;
+  },
+
+  async markVisited(appointmentId, patientName) {
+    try {
+      await api.appointments.updateStatus(appointmentId, {
+        status: 'completed',
+        notes: 'Appointment marked visited by attending physician'
+      });
+      showToast(`Marked ${patientName || 'patient'} appointment as Visited!`, 'success');
+      App.navigate('dashboard');
+    } catch (err) {
+      showToast(err.message || 'Failed to mark appointment visited', 'error');
+    }
+  },
+
   async render() {
+    const role = api.user?.role || 'patient';
+    if (role === 'doctor') return this.renderDoctorDashboard();
+    if (role === 'patient') return this.renderPatientDashboard();
+    if (role === 'accountant') return this.renderAccountantDashboard();
+    return this.renderAdminStaffDashboard();
+  },
+
+  renderHeroBanner(subtitle, actionsHtml) {
+    const meta = this.roleMeta(api.user?.role);
+    return `
+      <div class="hero-welcome-banner">
+        <div class="hero-banner-content">
+          <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.6rem;">
+            <span class="pulse-dot"></span>
+            <span style="font-size: 0.775rem; text-transform: uppercase; font-weight: 800; letter-spacing: 0.08em; color: #7dd3fc;">${meta.title}</span>
+            <span class="dashboard-role-pill">${meta.icon} ${meta.label}</span>
+          </div>
+          <h2>Welcome back, ${this.escapeHtml(api.user?.name || 'User')} 👋</h2>
+          <p>${subtitle}</p>
+          <div style="font-size: 0.78rem; color: #bae6fd; margin-top: 0.45rem; font-weight: 600;">
+            Signed in as ${this.escapeHtml(api.user?.email || '')}
+          </div>
+        </div>
+        <div class="hero-banner-actions">
+          ${actionsHtml}
+        </div>
+      </div>
+    `;
+  },
+
+  async renderDoctorDashboard() {
+    let doctors = [];
+    let allAppointments = [];
+    let patients = [];
+    let labOrders = [];
+
+    try {
+      const [docRes, patRes, labRes, aptRes] = await Promise.all([
+        api.doctors.getAll(),
+        api.patients.getAll(),
+        api.lab.getAllOrders(),
+        api.appointments.getAll()
+      ]);
+      doctors = docRes.data || [];
+      patients = patRes.data || [];
+      labOrders = labRes.data || [];
+      allAppointments = aptRes.data || [];
+    } catch (err) {
+      console.error('Failed to load doctor dashboard:', err);
+    }
+
+    const meDoctor = doctors.find(d =>
+      (d.user_id && d.user_id === api.user?.id) ||
+      (d.email && api.user?.email && d.email.toLowerCase() === api.user.email.toLowerCase())
+    );
+    const myAppointments = meDoctor
+      ? allAppointments.filter(a => a.doctor_id === meDoctor.id)
+      : allAppointments;
+
+    const patientMap = {};
+    patients.forEach(p => { patientMap[p.id] = p; });
+    const labByPatient = {};
+    labOrders.forEach(o => {
+      if (!labByPatient[o.patient_id]) labByPatient[o.patient_id] = [];
+      labByPatient[o.patient_id].push(o);
+    });
+
+    const pendingCount = myAppointments.filter(a => ['scheduled', 'confirmed', 'in_progress'].includes(a.status)).length;
+    const visitedCount = myAppointments.filter(a => a.status === 'completed').length;
+    const myPatientIds = new Set(myAppointments.map(a => a.patient_id));
+    const admittedPatients = patients.filter(p => p.status === 'admitted' && (myPatientIds.size === 0 || myPatientIds.has(p.id)));
+    const reportsReadyCount = labOrders.filter(o => o.status === 'completed' && (myPatientIds.size === 0 || myPatientIds.has(o.patient_id))).length;
+
+    // Sort active appointments first, completed after
+    const sortedAppointments = [...myAppointments].sort((a, b) => {
+      const aDone = a.status === 'completed' || a.status === 'cancelled' ? 1 : 0;
+      const bDone = b.status === 'completed' || b.status === 'cancelled' ? 1 : 0;
+      if (aDone !== bDone) return aDone - bDone;
+      return String(b.appointment_date || '').localeCompare(String(a.appointment_date || ''));
+    });
+
+    const subtitle = meDoctor
+      ? `${this.escapeHtml(meDoctor.specialization)} • Review appointed patients, ward/bed locations, and lab reports, then mark visits completed.`
+      : 'Review patient details, ward/bed locations, and lab reports, then mark appointed patients as visited.';
+
+    return `
+      ${this.renderHeroBanner(subtitle, `
+        <button class="btn btn-white" onclick="App.navigate('patients')">
+          <span>👥 All Patients</span>
+        </button>
+        <button class="btn btn-secondary" onclick="App.navigate('lab')" style="background: rgba(255,255,255,0.15); color: white; border-color: rgba(255,255,255,0.25);">
+          <span>🧪 Lab Reports</span>
+        </button>
+      `)}
+
+      <div class="grid-cards">
+        <div class="stat-card">
+          <div class="stat-card-header">
+            <span class="stat-title">Appointed Pending</span>
+            <div class="stat-icon" style="background: var(--amber-light); color: var(--amber);">⏳</div>
+          </div>
+          <div class="stat-value">${pendingCount}</div>
+          <div class="stat-subtitle">Patients awaiting visit sign-off</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-header">
+            <span class="stat-title">Marked Visited</span>
+            <div class="stat-icon" style="background: var(--emerald-light); color: var(--emerald);">✓</div>
+          </div>
+          <div class="stat-value">${visitedCount}</div>
+          <div class="stat-subtitle">Completed consultations</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-header">
+            <span class="stat-title">Admitted In Wards</span>
+            <div class="stat-icon" style="background: var(--primary-light); color: var(--primary);">🛏️</div>
+          </div>
+          <div class="stat-value">${admittedPatients.length}</div>
+          <div class="stat-subtitle">Active room & bed assignments</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-header">
+            <span class="stat-title">Lab Reports Ready</span>
+            <div class="stat-icon" style="background: var(--indigo-light); color: var(--indigo);">🧪</div>
+          </div>
+          <div class="stat-value">${reportsReadyCount}</div>
+          <div class="stat-subtitle">Completed blood & pathology panels</div>
+        </div>
+      </div>
+
+      <!-- Doctor's Appointed Patients Table -->
+      <div class="content-card">
+        <div class="card-header">
+          <div>
+            <h2>My Appointed Patients, Bed Location & Lab Reports (${sortedAppointments.length})</h2>
+            <span style="font-size: 0.775rem; color: var(--slate-400);">Open full details to view ward/bed & reports, or mark appointments as visited</span>
+          </div>
+          <button class="btn btn-secondary btn-sm" onclick="App.navigate('appointments')">Full Schedule</button>
+        </div>
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Date / Slot</th>
+                <th>Patient</th>
+                <th>Admission & Bed</th>
+                <th>Latest Lab Report</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${sortedAppointments.length === 0 ? `
+                <tr><td colspan="6" style="text-align: center; color: var(--slate-400); padding: 2.5rem;">No appointed patients assigned yet.</td></tr>
+              ` : sortedAppointments.map(apt => {
+                const pat = patientMap[apt.patient_id];
+                const patLabs = labByPatient[apt.patient_id] || [];
+                const canMarkVisited = ['scheduled', 'confirmed', 'in_progress'].includes(apt.status);
+                const statusBadge = apt.status === 'completed'
+                  ? '<span class="badge badge-success">✓ Visited</span>'
+                  : apt.status === 'cancelled'
+                    ? '<span class="badge badge-danger">Cancelled</span>'
+                    : apt.status === 'in_progress'
+                      ? '<span class="badge badge-warning">In Progress</span>'
+                      : `<span class="badge badge-info">${this.escapeHtml(apt.status)}</span>`;
+                return `
+                  <tr>
+                    <td>
+                      <div style="font-weight: 700; color: var(--slate-900); font-size: 0.85rem;">${this.escapeHtml(apt.appointment_date || '—')}</div>
+                      <div style="font-size: 0.75rem; color: var(--slate-500);">${this.escapeHtml(apt.time_slot || '')}</div>
+                    </td>
+                    <td>
+                      <div style="font-weight: 800; color: var(--slate-900);">${this.escapeHtml(apt.patient_name)}</div>
+                      <div style="font-size: 0.725rem; color: var(--slate-500);">MRN: ${this.escapeHtml(apt.patient_id)}${pat?.blood_group ? ` • ${this.escapeHtml(pat.blood_group)}` : ''}</div>
+                    </td>
+                    <td>${this.formatBedBadge(pat)}</td>
+                    <td>${this.formatLatestLab(patLabs)}</td>
+                    <td>${statusBadge}</td>
+                    <td>
+                      <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                        ${canMarkVisited ? `
+                          <button class="btn btn-primary btn-sm" onclick="DashboardView.markVisited('${this.escapeHtml(apt.id)}', '${this.escapeHtml(apt.patient_name)}')">
+                            ✓ Mark Visited
+                          </button>
+                        ` : ''}
+                        <button class="btn btn-secondary btn-sm" onclick="PatientsView.viewChart('${this.escapeHtml(apt.patient_id)}')">
+                          📋 Details & Lab
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Admitted Patients Ward & Bed Roster -->
+      <div class="content-card">
+        <div class="card-header">
+          <div>
+            <h2>Currently Admitted Patients — Ward & Bed Roster (${patients.filter(p => p.status === 'admitted').length})</h2>
+            <span style="font-size: 0.775rem; color: var(--slate-400);">Where each admitted patient is located with attached lab report count</span>
+          </div>
+        </div>
+        <div class="card-body">
+          ${patients.filter(p => p.status === 'admitted').length === 0 ? `
+            <p style="font-size: 0.85rem; color: var(--slate-500);">No patients are currently admitted in inpatient wards.</p>
+          ` : `
+            <div class="card-grid-responsive">
+              ${patients.filter(p => p.status === 'admitted').map(p => {
+                const labs = labByPatient[p.id] || [];
+                const readyCount = labs.filter(o => o.status === 'completed').length;
+                return `
+                  <div class="doctor-admitted-card">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem;">
+                      <div>
+                        <div style="font-weight: 800; color: var(--slate-900); font-size: 0.95rem;">${this.escapeHtml(p.name)}</div>
+                        <div style="font-size: 0.74rem; color: var(--slate-500);">MRN: ${this.escapeHtml(p.id)} • Blood: ${this.escapeHtml(p.blood_group || 'N/A')}</div>
+                      </div>
+                      <span class="badge badge-primary">Admitted</span>
+                    </div>
+                    ${this.formatBedBadge(p)}
+                    <div style="font-size: 0.78rem; color: var(--slate-600);">
+                      🧪 <strong>${labs.length}</strong> lab order${labs.length === 1 ? '' : 's'} (${readyCount} report${readyCount === 1 ? '' : 's'} ready)
+                    </div>
+                    <button class="btn btn-secondary btn-sm" style="width: 100%;" onclick="PatientsView.viewChart('${this.escapeHtml(p.id)}')">
+                      📋 Open Full Chart & Lab Reports
+                    </button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </div>
+      </div>
+    `;
+  },
+
+  async renderPatientDashboard() {
+    let appointments = [];
+    let labOrders = [];
+    let myPatient = null;
+
+    try {
+      const [aptRes, labRes, patRes] = await Promise.all([
+        api.appointments.getAll(),
+        api.lab.getAllOrders(),
+        api.patients.getAll().catch(() => ({ data: [] }))
+      ]);
+      appointments = aptRes.data || [];
+      labOrders = labRes.data || [];
+      myPatient = (patRes.data || [])[0] || null;
+    } catch (err) {
+      console.error('Failed to load patient dashboard:', err);
+    }
+
+    const readyReports = labOrders.filter(o => o.status === 'completed').length;
+    const upcomingVisits = appointments.filter(a => ['scheduled', 'confirmed', 'in_progress'].includes(a.status)).length;
+
+    return `
+      ${this.renderHeroBanner(
+        'Track your doctor visits, book blood test slots, and download validated lab reports attached to your profile.',
+        `
+          <button class="btn btn-white" onclick="App.openModal('bookAppointmentModal')">
+            <span>📅 Book Doctor Visit</span>
+          </button>
+          <button class="btn btn-secondary" onclick="App.navigate('lab')" style="background: rgba(255,255,255,0.15); color: white; border-color: rgba(255,255,255,0.25);">
+            <span>🧪 Book Blood Test / Reports</span>
+          </button>
+        `
+      )}
+
+      ${myPatient?.status === 'admitted' ? `
+        <div class="bed-location-banner">
+          <strong>🏥 Current Admission:</strong> ${this.escapeHtml(myPatient.ward_type || 'Inpatient')} • Room ${this.escapeHtml(myPatient.room_number || 'Pending')} • Bed ${this.escapeHtml(myPatient.bed_number || 'Pending')}
+        </div>
+      ` : ''}
+
+      <div class="grid-cards">
+        <div class="stat-card">
+          <div class="stat-card-header">
+            <span class="stat-title">Upcoming Visits</span>
+            <div class="stat-icon" style="background: var(--primary-light); color: var(--primary);">📅</div>
+          </div>
+          <div class="stat-value">${upcomingVisits}</div>
+          <div class="stat-subtitle">Scheduled doctor consultations</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-header">
+            <span class="stat-title">My Lab Orders</span>
+            <div class="stat-icon" style="background: var(--amber-light); color: var(--amber);">🧪</div>
+          </div>
+          <div class="stat-value">${labOrders.length}</div>
+          <div class="stat-subtitle">Blood tests booked under your name</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-header">
+            <span class="stat-title">Reports Ready</span>
+            <div class="stat-icon" style="background: var(--emerald-light); color: var(--emerald);">📄</div>
+          </div>
+          <div class="stat-value">${readyReports}</div>
+          <div class="stat-subtitle">Ready to view, print & download</div>
+        </div>
+      </div>
+
+      <div class="dashboard-main-grid">
+        <div class="content-card" style="margin-bottom: 0;">
+          <div class="card-header">
+            <h2>My Appointments (${appointments.length})</h2>
+            <button class="btn btn-secondary btn-sm" onclick="App.navigate('appointments')">View All</button>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Date / Slot</th>
+                  <th>Doctor</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${appointments.length === 0 ? `
+                  <tr><td colspan="3" style="text-align: center; color: var(--slate-400); padding: 2rem;">No appointments booked yet</td></tr>
+                ` : appointments.slice(0, 6).map(a => `
+                  <tr>
+                    <td><strong>${this.escapeHtml(a.appointment_date || '—')}</strong><div style="font-size: 0.75rem; color: var(--slate-500);">${this.escapeHtml(a.time_slot || '')}</div></td>
+                    <td>${this.escapeHtml(a.doctor_name || '')}</td>
+                    <td><span class="badge ${a.status === 'completed' ? 'badge-success' : 'badge-info'}">${a.status === 'completed' ? '✓ Visited' : this.escapeHtml(a.status)}</span></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="content-card" style="margin-bottom: 0;">
+          <div class="card-header">
+            <h2>My Lab Reports (${labOrders.length})</h2>
+            <button class="btn btn-secondary btn-sm" onclick="App.navigate('lab')">Open Lab</button>
+          </div>
+          <div class="card-body">
+            ${labOrders.length === 0 ? `
+              <p style="font-size: 0.85rem; color: var(--slate-500);">No lab reports yet. Book a blood test slot from the Laboratory section.</p>
+            ` : labOrders.slice(0, 5).map(o => `
+              <div class="chart-lab-card">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                  <strong>${this.escapeHtml(o.test_name)}</strong>
+                  <span class="badge ${o.status === 'completed' ? 'badge-success' : 'badge-warning'}">${o.status === 'completed' ? 'Report Ready' : this.escapeHtml(o.status)}</span>
+                </div>
+                <div style="font-size: 0.76rem; color: var(--slate-500); margin-top: 2px;">${this.escapeHtml(o.scheduled_date || o.ordered_at || '')} ${o.time_slot ? `• ${this.escapeHtml(o.time_slot)}` : ''}</div>
+                ${o.report_file_name ? `
+                  <button class="lab-file-badge" onclick="LabView.downloadReport('${this.escapeHtml(o.id)}', '${this.escapeHtml(o.report_file_name)}')">⬇️ ${this.escapeHtml(o.report_file_name)}</button>
+                ` : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  },
+
+  async renderAccountantDashboard() {
+    let overview = { metrics: {} };
+    try {
+      const res = await api.admin.getOverview();
+      overview = res.data || { metrics: {} };
+    } catch (err) {
+      console.error('Failed to load accountant dashboard:', err);
+    }
+    const fin = overview.metrics?.financials || { total_revenue: 0, pending_balance: 0, total_invoiced: 0 };
+
+    return `
+      ${this.renderHeroBanner(
+        'Manage patient invoices, insurance claims, payment collections, and revenue reconciliation.',
+        `
+          <button class="btn btn-white" onclick="App.navigate('billing')">
+            <span>💳 Billing & Claims</span>
+          </button>
+          <button class="btn btn-secondary" onclick="App.openModal('createInvoiceModal')" style="background: rgba(255,255,255,0.15); color: white; border-color: rgba(255,255,255,0.25);">
+            <span>➕ New Invoice</span>
+          </button>
+        `
+      )}
+
+      <div class="grid-cards">
+        <div class="stat-card">
+          <div class="stat-card-header">
+            <span class="stat-title">Total Revenue</span>
+            <div class="stat-icon" style="background: var(--emerald-light); color: var(--emerald);">💰</div>
+          </div>
+          <div class="stat-value">$${Number(fin.total_revenue || 0).toLocaleString()}</div>
+          <div class="stat-subtitle">Cleared collections</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-header">
+            <span class="stat-title">Pending Balance</span>
+            <div class="stat-icon" style="background: var(--amber-light); color: var(--amber);">⏳</div>
+          </div>
+          <div class="stat-value">$${Number(fin.pending_balance || 0).toLocaleString()}</div>
+          <div class="stat-subtitle">Outstanding receivables</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-header">
+            <span class="stat-title">Total Invoiced</span>
+            <div class="stat-icon" style="background: var(--primary-light); color: var(--primary);">🧾</div>
+          </div>
+          <div class="stat-value">$${Number(fin.total_invoiced || 0).toLocaleString()}</div>
+          <div class="stat-subtitle">Issued hospital bills</div>
+        </div>
+      </div>
+    `;
+  },
+
+  async renderAdminStaffDashboard() {
     let overview = { metrics: {}, recent_activity: [] };
     let todayAppointments = [];
     let doctors = [];
 
     try {
-      if (['admin', 'doctor', 'staff', 'accountant'].includes(api.user.role)) {
+      if (['admin', 'staff'].includes(api.user?.role)) {
         const res = await api.admin.getOverview();
         overview = res.data;
       }
@@ -25,39 +514,25 @@ const DashboardView = {
     const doc = m.doctors || { total: 0, available: 0, in_consultation: 0 };
     const beds = m.beds || { total: 0, occupied: 0, occupancy_rate: 0 };
     const apts = m.today_appointments || { total: 0, completed: 0, in_progress: 0, confirmed: 0 };
-    const fin = m.financials || { total_revenue: 0, pending_balance: 0, total_invoiced: 0 };
 
     return `
-      <!-- Hero Welcome Banner (Tubik HealthTech style) -->
-      <div class="hero-welcome-banner">
-        <div class="hero-banner-content">
-          <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem;">
-            <span class="pulse-dot"></span>
-            <span style="font-size: 0.775rem; text-transform: uppercase; font-weight: 800; letter-spacing: 0.08em; color: #7dd3fc;">Hospital Clinical Intelligence</span>
-          </div>
-          <h2>Welcome back, ${api.user.name} 👋</h2>
-          <p>
-            Metropolitan General clinical operations are currently optimal. All 6 specialty medical departments are active with 24/7 Level 1 emergency triage standing by.
-          </p>
-        </div>
-        <div class="hero-banner-actions">
+      ${this.renderHeroBanner(
+        'Metropolitan General clinical operations are currently optimal. All specialty medical departments are active with 24/7 emergency triage.',
+        `
           <button class="btn btn-white" onclick="App.openModal('bookAppointmentModal')">
             <span>📅 Book Visit</span>
           </button>
-          ${api.user.role !== 'patient' ? `
-            <button class="btn btn-secondary" onclick="App.openModal('registerPatientModal')" style="background: rgba(255, 255, 255, 0.15); color: white; border-color: rgba(255, 255, 255, 0.25);">
-              <span>👤 Register Patient</span>
-            </button>
-          ` : ''}
-          ${['admin', 'accountant'].includes(api.user.role) ? `
-            <button class="btn btn-secondary" onclick="App.openModal('createInvoiceModal')" style="background: rgba(255, 255, 255, 0.15); color: white; border-color: rgba(255, 255, 255, 0.25);">
+          <button class="btn btn-secondary" onclick="App.openModal('registerPatientModal')" style="background: rgba(255,255,255,0.15); color: white; border-color: rgba(255,255,255,0.25);">
+            <span>👤 Register Patient</span>
+          </button>
+          ${api.user?.role === 'admin' ? `
+            <button class="btn btn-secondary" onclick="App.openModal('createInvoiceModal')" style="background: rgba(255,255,255,0.15); color: white; border-color: rgba(255,255,255,0.25);">
               <span>💳 Invoice</span>
             </button>
           ` : ''}
-        </div>
-      </div>
+        `
+      )}
 
-      <!-- 4 Hero Metric Cards with Visual Sparkline Trends -->
       <div class="grid-cards">
         <div class="stat-card">
           <div class="stat-card-header">
@@ -68,12 +543,6 @@ const DashboardView = {
           <div class="stat-subtitle">
             <span class="stat-trend up">↑ Active</span>
             <span><strong>${pat.admitted}</strong> admitted in wards</span>
-          </div>
-          <!-- Sparkline -->
-          <div style="margin-top: 1rem;">
-            <svg viewBox="0 0 100 24" style="width: 100%; height: 24px; stroke: var(--primary); fill: none; stroke-width: 2.5; stroke-linecap: round;">
-              <path d="M 0,16 Q 20,4 40,14 T 70,8 T 100,12" />
-            </svg>
           </div>
         </div>
 
@@ -87,12 +556,6 @@ const DashboardView = {
             <span class="stat-trend up">✓ On Duty</span>
             <span><strong>${doc.available}</strong> ready for consult</span>
           </div>
-          <!-- Sparkline -->
-          <div style="margin-top: 1rem;">
-            <svg viewBox="0 0 100 24" style="width: 100%; height: 24px; stroke: var(--emerald); fill: none; stroke-width: 2.5; stroke-linecap: round;">
-              <path d="M 0,18 Q 25,12 50,6 T 80,10 T 100,4" />
-            </svg>
-          </div>
         </div>
 
         <div class="stat-card">
@@ -105,10 +568,6 @@ const DashboardView = {
             <span class="stat-trend neutral">${beds.occupied}/${beds.total} Beds</span>
             <span>${beds.available || 0} beds available now</span>
           </div>
-          <!-- Progress Bar -->
-          <div style="margin-top: 1rem; height: 8px; background: var(--slate-100); border-radius: 9999px; overflow: hidden;">
-            <div style="width: ${beds.occupancy_rate}%; height: 100%; background: linear-gradient(90deg, #f59e0b, #d97706); border-radius: 9999px;"></div>
-          </div>
         </div>
 
         <div class="stat-card">
@@ -119,21 +578,12 @@ const DashboardView = {
           <div class="stat-value">${apts.total}</div>
           <div class="stat-subtitle">
             <span class="stat-trend up">✓ Triage</span>
-            <span><strong>${apts.completed}</strong> completed visits</span>
-          </div>
-          <!-- ECG Pulse Wave -->
-          <div style="margin-top: 1rem;">
-            <svg viewBox="0 0 100 24" style="width: 100%; height: 24px; stroke: var(--indigo); fill: none; stroke-width: 2.2; stroke-linecap: round;">
-              <path d="M 0,12 L 25,12 L 30,2 L 35,22 L 40,8 L 45,15 L 50,12 L 100,12" />
-            </svg>
+            <span><strong>${apts.completed}</strong> visited visits</span>
           </div>
         </div>
       </div>
 
-      <!-- Two-column Section: Visual Clinical Flow & Doctor Roster -->
       <div class="dashboard-main-grid">
-        
-        <!-- Today's Appointments with HealthTech Design -->
         <div class="content-card" style="margin-bottom: 0;">
           <div class="card-header">
             <div>
@@ -159,28 +609,27 @@ const DashboardView = {
                   <tr><td colspan="6" style="text-align: center; color: var(--slate-400); padding: 3rem;">No appointments scheduled for today</td></tr>
                 ` : todayAppointments.map(apt => `
                   <tr>
+                    <td><div style="font-weight: 700; color: var(--slate-900); font-size: 0.85rem;">${this.escapeHtml(apt.time_slot)}</div></td>
                     <td>
-                      <div style="font-weight: 700; color: var(--slate-900); font-size: 0.85rem;">${apt.time_slot}</div>
+                      <div style="font-weight: 700; color: var(--slate-900);">${this.escapeHtml(apt.patient_name)}</div>
+                      <div style="font-size: 0.725rem; color: var(--slate-400);">${this.escapeHtml(apt.id)}</div>
                     </td>
-                    <td>
-                      <div style="font-weight: 700; color: var(--slate-900);">${apt.patient_name}</div>
-                      <div style="font-size: 0.725rem; color: var(--slate-400);">${apt.id}</div>
-                    </td>
-                    <td>
-                      <div style="font-weight: 600; color: var(--slate-800);">${apt.doctor_name}</div>
-                    </td>
-                    <td>
-                      <span class="badge badge-neutral">${apt.department_name || 'General'}</span>
-                    </td>
+                    <td><div style="font-weight: 600; color: var(--slate-800);">${this.escapeHtml(apt.doctor_name)}</div></td>
+                    <td><span class="badge badge-neutral">${this.escapeHtml(apt.department_name || 'General')}</span></td>
                     <td>
                       <span class="badge ${
                         apt.status === 'completed' ? 'badge-success' :
                         apt.status === 'in_progress' ? 'badge-warning' :
                         apt.status === 'confirmed' ? 'badge-info' : 'badge-neutral'
-                      }">${apt.status}</span>
+                      }">${apt.status === 'completed' ? '✓ Visited' : this.escapeHtml(apt.status)}</span>
                     </td>
                     <td>
-                      <button class="btn btn-secondary btn-sm" onclick="App.navigate('appointments')">Manage</button>
+                      <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+                        ${['scheduled', 'confirmed', 'in_progress'].includes(apt.status) ? `
+                          <button class="btn btn-primary btn-sm" onclick="DashboardView.markVisited('${this.escapeHtml(apt.id)}', '${this.escapeHtml(apt.patient_name)}')">✓ Visited</button>
+                        ` : ''}
+                        <button class="btn btn-secondary btn-sm" onclick="PatientsView.viewChart('${this.escapeHtml(apt.patient_id)}')">Details</button>
+                      </div>
                     </td>
                   </tr>
                 `).join('')}
@@ -189,7 +638,6 @@ const DashboardView = {
           </div>
         </div>
 
-        <!-- Specialists On-Duty Widget -->
         <div class="content-card" style="margin-bottom: 0;">
           <div class="card-header">
             <div>
@@ -201,32 +649,28 @@ const DashboardView = {
           <div class="card-body" style="padding: 1.25rem; max-height: 420px; overflow-y: auto;">
             <div style="display: flex; flex-direction: column; gap: 0.85rem;">
               ${doctors.map(d => `
-                <div style="display: flex; align-items: center; justify-content: space-between; padding: 0.85rem 1rem; border-radius: var(--radius-md); background: #fafbfc; border: 1px solid var(--slate-100); transition: var(--transition);">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; padding: 0.85rem 1rem; border-radius: var(--radius-md); background: #fafbfc; border: 1px solid var(--slate-100);">
                   <div style="display: flex; align-items: center; gap: 0.85rem;">
-                    <div style="width: 42px; height: 42px; border-radius: var(--radius-full); background: var(--primary-light); color: var(--primary); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.95rem; box-shadow: 0 2px 8px rgba(2, 132, 199, 0.15);">
+                    <div style="width: 42px; height: 42px; border-radius: var(--radius-full); background: var(--primary-light); color: var(--primary); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.95rem;">
                       ${d.name.split(' ')[1] ? d.name.split(' ')[1][0] : 'D'}
                     </div>
                     <div>
-                      <div style="font-size: 0.875rem; font-weight: 800; color: var(--slate-900);">${d.name}</div>
-                      <div style="font-size: 0.75rem; color: var(--slate-500);">${d.specialization}</div>
+                      <div style="font-size: 0.875rem; font-weight: 800; color: var(--slate-900);">${this.escapeHtml(d.name)}</div>
+                      <div style="font-size: 0.75rem; color: var(--slate-500);">${this.escapeHtml(d.specialization)}</div>
                     </div>
                   </div>
-                  <div>
-                    <span class="badge ${
-                      d.availability_status === 'available' ? 'badge-success' :
-                      d.availability_status === 'in_consultation' ? 'badge-warning' : 'badge-neutral'
-                    }">${d.availability_status.replace('_', ' ')}</span>
-                  </div>
+                  <span class="badge ${
+                    d.availability_status === 'available' ? 'badge-success' :
+                    d.availability_status === 'in_consultation' ? 'badge-warning' : 'badge-neutral'
+                  }">${this.escapeHtml(d.availability_status.replace('_', ' '))}</span>
                 </div>
               `).join('')}
             </div>
           </div>
         </div>
-
       </div>
 
-      <!-- Financial & Clinical Activity Row -->
-      ${api.user.role === 'admin' ? `
+      ${api.user?.role === 'admin' ? `
         <div class="content-card">
           <div class="card-header">
             <div>
@@ -249,14 +693,11 @@ const DashboardView = {
               <tbody>
                 ${(overview.recent_activity || []).map(log => `
                   <tr>
-                    <td style="color: var(--slate-400); font-size: 0.775rem;">${log.created_at}</td>
-                    <td>
-                      <strong>${log.user_name || 'System'}</strong> 
-                      <span style="font-size: 0.7rem; color: var(--slate-400);">(${log.user_role})</span>
-                    </td>
-                    <td><code>${log.action}</code></td>
-                    <td><span class="badge badge-neutral">${log.module}</span></td>
-                    <td style="color: var(--slate-700); font-size: 0.825rem;">${log.details}</td>
+                    <td style="color: var(--slate-400); font-size: 0.775rem;">${this.escapeHtml(log.created_at)}</td>
+                    <td><strong>${this.escapeHtml(log.user_name || 'System')}</strong> <span style="font-size: 0.7rem; color: var(--slate-400);">(${this.escapeHtml(log.user_role)})</span></td>
+                    <td><code>${this.escapeHtml(log.action)}</code></td>
+                    <td><span class="badge badge-neutral">${this.escapeHtml(log.module)}</span></td>
+                    <td style="color: var(--slate-700); font-size: 0.825rem;">${this.escapeHtml(log.details)}</td>
                   </tr>
                 `).join('')}
               </tbody>

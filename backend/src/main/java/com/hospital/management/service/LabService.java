@@ -346,6 +346,7 @@ public class LabService {
         if (STATUS_COMPLETED.equals(order.get(KEY_STATUS))) {
             throw new ApiException("Cannot delete completed diagnostic test results");
         }
+        jdbc.update("DELETE FROM lab_report_files WHERE order_id = ?", id);
         jdbc.update("DELETE FROM lab_orders WHERE id = ?", id);
         audit.log(user, "LAB_ORDER_DELETED", "lab", LAB_ORDER_PREFIX + id + " deleted");
         return Map.of("success", true, "message", LAB_ORDER_PREFIX + id + " removed");

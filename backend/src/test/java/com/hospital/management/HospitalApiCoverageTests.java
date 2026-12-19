@@ -204,7 +204,9 @@ class HospitalApiCoverageTests {
     @Test
     void clinicalAndBillingControllerEndpoints() throws Exception {
         mockMvc.perform(get("/api/patients?status=admitted&search=Eleanor").header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
-        mockMvc.perform(get("/api/patients/PAT-1001").header("Authorization", "Bearer " + patientToken)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/patients/PAT-1001").header("Authorization", "Bearer " + patientToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.lab_orders").isArray());
         mockMvc.perform(get("/api/patients/PAT-1002").header("Authorization", "Bearer " + patientToken)).andExpect(status().isForbidden());
         mockMvc.perform(get("/api/appointments").header("Authorization", "Bearer " + patientToken)).andExpect(status().isOk());
         mockMvc.perform(get("/api/appointments/APT-1001").header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());

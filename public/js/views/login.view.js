@@ -2,8 +2,18 @@
  * Authentication & Login View - Tubik HealthTech Aesthetic
  * Supports: Password, OTP Verification, Biometric Fingerprint (Touch ID), and Account Creation
  */
+const LOGIN_PORTALS = [
+  { role: 'admin', icon: '👑', label: 'Admin', title: 'Administration Portal', desc: 'Full hospital governance, roster, audit logs & operations' },
+  { role: 'doctor', icon: '🩺', label: 'Doctor', title: 'Doctor Clinical Portal', desc: 'View assigned patients, ward/bed locations, lab reports & mark visits' },
+  { role: 'patient', icon: '👤', label: 'Patient', title: 'Patient Health Portal', desc: 'Book doctor visits, blood test slots & download your lab reports' },
+  { role: 'accountant', icon: '💳', label: 'Accountant', title: 'Accounts & Billing Portal', desc: 'Manage patient invoices, insurance claims & payment collections' },
+  { role: 'staff', icon: '📋', label: 'Staff / Nurse', title: 'Staff & Nursing Portal', desc: 'Patient intake, bed admissions, vitals & appointment triage' },
+  { role: 'lab_staff', icon: '🧪', label: 'Lab Staff', title: 'Laboratory Staff Portal', desc: 'Upload patient blood & pathology report files (PDF/IMG/TXT)' }
+];
+
 const LoginView = {
-  currentTab: 'password', // 'password' | 'otp' | 'biometric' | 'register'
+  currentTab: 'password', // 'password' | 'otp' | 'biometric' | 'register' | 'labstaff'
+  selectedRole: 'admin',
   otpState: {
     identifier: '',
     secondary: '',
@@ -95,18 +105,45 @@ const LoginView = {
     });
   },
 
-  // --- TAB 1: Password Login ---
+  // --- TAB 1: Role-Based Password Login ---
+  getPortalMeta(role) {
+    return LOGIN_PORTALS.find(p => p.role === role) || LOGIN_PORTALS[0];
+  },
+
+  selectRolePortal(role) {
+    this.selectedRole = role;
+    const container = document.getElementById('auth-tab-content');
+    if (this.currentTab === 'password' && container) {
+      container.innerHTML = this.renderPasswordTab();
+    }
+  },
+
   renderPasswordTab() {
+    const portal = this.getPortalMeta(this.selectedRole);
     return `
-      <div style="text-align: center; margin-bottom: 1.25rem;">
-        <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--slate-900);">Sign In to Your Account</h3>
-        <p style="font-size: 0.825rem; color: #64748b; margin-top: 0.2rem;">Enter your registered email address and password</p>
+      <div style="text-align: center; margin-bottom: 0.9rem;">
+        <h3 style="font-size: 1.1rem; font-weight: 800; color: var(--slate-900);">Select Who Is Signing In</h3>
+        <p style="font-size: 0.78rem; color: #64748b; margin-top: 0.15rem;">Choose your hospital role section, then enter your credentials</p>
+      </div>
+
+      <div class="login-role-grid" role="radiogroup" aria-label="Select login role">
+        ${LOGIN_PORTALS.map(p => `
+          <button type="button" class="login-role-card ${this.selectedRole === p.role ? 'active' : ''}" role="radio" aria-checked="${this.selectedRole === p.role}" onclick="LoginView.selectRolePortal('${p.role}')">
+            <span class="login-role-icon">${p.icon}</span>
+            <span class="login-role-label">${p.label}</span>
+          </button>
+        `).join('')}
+      </div>
+
+      <div class="login-portal-banner">
+        <div style="font-size: 0.85rem; font-weight: 800; color: #0c4a6e;">${portal.icon} ${portal.title}</div>
+        <div style="font-size: 0.74rem; color: #0369a1; margin-top: 2px;">${portal.desc}</div>
       </div>
 
       <form id="login-form" onsubmit="LoginView.handleSubmit(event)">
         <div class="form-group">
-          <label class="form-label" for="login-email">Email Address</label>
-          <input type="email" id="login-email" class="form-input" placeholder="you@hospital.org" autocomplete="email" required value="">
+          <label class="form-label" for="login-email">${portal.label} Email Address</label>
+          <input type="email" id="login-email" class="form-input" placeholder="${portal.role === 'lab_staff' ? 'lab.tech@hospital.org' : 'you@hospital.org'}" autocomplete="email" required value="">
         </div>
 
         <div class="form-group">
@@ -117,10 +154,10 @@ const LoginView = {
         <div id="login-error" style="color: var(--rose); font-size: 0.8rem; font-weight: 600; margin-bottom: 1rem; display: none;"></div>
 
         <button type="submit" id="login-submit-btn" class="btn btn-primary" style="width: 100%; padding: 0.85rem; font-size: 0.95rem; margin-top: 0.5rem; border-radius: 12px;">
-          Sign In
+          ${portal.icon} Sign In as ${portal.label}
         </button>
 
-        <div style="text-align: center; margin-top: 1.25rem; font-size: 0.825rem; color: #64748b;">
+        <div style="text-align: center; margin-top: 1.1rem; font-size: 0.825rem; color: #64748b;">
           Don't have an account? 
           <a href="javascript:void(0)" onclick="LoginView.switchTab('register')" style="color: var(--primary); font-weight: 700; text-decoration: none;">Create One Here</a>
         </div>
@@ -135,6 +172,7 @@ const LoginView = {
     const password = document.getElementById('login-password')?.value;
     const errorEl = document.getElementById('login-error');
     const submitBtn = document.getElementById('login-submit-btn');
+    const portal = this.getPortalMeta(this.selectedRole);
 
     if (errorEl) errorEl.style.display = 'none';
     if (submitBtn) {
@@ -144,6 +182,11 @@ const LoginView = {
 
     try {
       await api.auth.login(email, password);
+      if (api.user?.role !== portal.role) {
+        const actualRole = (api.user?.role || 'unknown').replace('_', ' ').toUpperCase();
+        api.clearSession();
+        throw new Error(`This account has role "${actualRole}", not "${portal.label}". Please select the matching login section above.`);
+      }
       showToast(`Welcome back, ${api.user.name}!`, 'success');
       this.routeAfterLogin();
     } catch (err) {
@@ -153,7 +196,7 @@ const LoginView = {
       }
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.innerText = 'Sign In with Password';
+        submitBtn.innerText = `${portal.icon} Sign In as ${portal.label}`;
       }
     }
   },

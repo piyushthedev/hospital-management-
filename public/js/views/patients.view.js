@@ -172,32 +172,85 @@ const PatientsView = {
     if (tbody) tbody.innerHTML = this.renderRows(filtered);
   },
 
+  escapeHtml(str) {
+    return String(str ?? '').replace(/[&<>"']/g, (ch) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[ch]));
+  },
+
   async viewChart(patientId) {
     try {
       const res = await api.patients.getById(patientId);
       const p = res.data;
+      const labOrders = p.lab_orders || [];
+      if (window.LabView && labOrders.length) {
+        const existingIds = new Set((window.LabView.ordersList || []).map(o => o.id));
+        labOrders.forEach(o => { if (!existingIds.has(o.id)) window.LabView.ordersList.push(o); });
+      }
+      const bedSummary = p.status === 'admitted' && p.room_number
+        ? `${this.escapeHtml(p.ward_type || 'Inpatient Ward')} • Room ${this.escapeHtml(p.room_number)} • Bed ${this.escapeHtml(p.bed_number || 'N/A')}`
+        : p.status === 'admitted'
+          ? 'Admitted (Bed assignment pending)'
+          : `${this.escapeHtml((p.status || 'outpatient').toUpperCase())} — Not currently admitted to a bed`;
 
       const modalHtml = `
         <div class="modal-header">
           <div>
-            <h3>Medical Chart: ${p.name}</h3>
-            <span style="font-size: 0.8rem; color: var(--text-muted);">MRN: ${p.id} • ${p.gender} • Blood Group: ${p.blood_group || 'N/A'}</span>
+            <h3>Medical Chart: ${this.escapeHtml(p.name)}</h3>
+            <span style="font-size: 0.8rem; color: var(--text-muted);">MRN: ${this.escapeHtml(p.id)} • ${this.escapeHtml(p.gender)} • Blood Group: ${this.escapeHtml(p.blood_group || 'N/A')}</span>
           </div>
           <button class="modal-close-btn" onclick="App.closeActiveModal()">✕</button>
         </div>
-        <div class="modal-body" style="display: flex; flex-direction: column; gap: 1.25rem;">
+        <div class="modal-body" style="display: flex; flex-direction: column; gap: 1.15rem;">
           
+          <!-- Prominent Admission & Bed Location Banner -->
+          <div class="bed-location-banner ${p.status === 'admitted' ? 'is-admitted' : ''}">
+            <strong>🛏️ Admission & Bed Location:</strong> ${bedSummary}
+          </div>
+
           <!-- Key Info Highlights -->
           <div class="patient-meta-grid">
-            <div><strong>Status:</strong> <span class="badge ${p.status === 'admitted' ? 'badge-primary' : 'badge-neutral'}">${p.status}</span></div>
-            <div><strong>Ward / Bed:</strong> ${p.room_number ? `${p.room_number} - ${p.bed_number}` : 'N/A'}</div>
-            <div class="cell-wrap-break"><strong>Insurance:</strong> ${p.insurance_provider || 'None'}</div>
-            <div class="cell-wrap-break"><strong>Phone:</strong> ${p.phone || 'N/A'}</div>
-            <div class="cell-wrap-break"><strong>Email:</strong> ${p.email || 'N/A'}</div>
-            <div class="cell-wrap-break"><strong>Policy #:</strong> ${p.insurance_policy_number || 'N/A'}</div>
-            <div class="patient-meta-full cell-wrap-break"><strong>Address:</strong> ${p.address || 'Not provided'}</div>
-            <div class="patient-meta-full cell-wrap-break"><strong>Known Allergies:</strong> <span style="color: var(--danger); font-weight: 600;">${p.allergies || 'No known allergies'}</span></div>
-            <div class="patient-meta-full cell-wrap-break"><strong>Chronic Conditions:</strong> ${p.chronic_conditions || 'None reported'}</div>
+            <div><strong>Status:</strong> <span class="badge ${p.status === 'admitted' ? 'badge-primary' : 'badge-neutral'}">${this.escapeHtml(p.status)}</span></div>
+            <div><strong>Ward / Bed:</strong> ${p.room_number ? `${this.escapeHtml(p.room_number)} - ${this.escapeHtml(p.bed_number)}` : 'N/A'}</div>
+            <div class="cell-wrap-break"><strong>Insurance:</strong> ${this.escapeHtml(p.insurance_provider || 'None')}</div>
+            <div class="cell-wrap-break"><strong>Phone:</strong> ${this.escapeHtml(p.phone || 'N/A')}</div>
+            <div class="cell-wrap-break"><strong>Email:</strong> ${this.escapeHtml(p.email || 'N/A')}</div>
+            <div class="cell-wrap-break"><strong>Policy #:</strong> ${this.escapeHtml(p.insurance_policy_number || 'N/A')}</div>
+            <div class="patient-meta-full cell-wrap-break"><strong>Address:</strong> ${this.escapeHtml(p.address || 'Not provided')}</div>
+            <div class="patient-meta-full cell-wrap-break"><strong>Known Allergies:</strong> <span style="color: var(--danger); font-weight: 600;">${this.escapeHtml(p.allergies || 'No known allergies')}</span></div>
+            <div class="patient-meta-full cell-wrap-break"><strong>Chronic Conditions:</strong> ${this.escapeHtml(p.chronic_conditions || 'None reported')}</div>
+          </div>
+
+          <!-- Attached Laboratory & Blood Reports -->
+          <div>
+            <h4 style="font-size: 0.95rem; font-weight: 700; margin-bottom: 0.65rem; color: var(--secondary);">🧪 Laboratory & Pathology Reports (${labOrders.length})</h4>
+            ${labOrders.length === 0 ? `
+              <p style="font-size: 0.825rem; color: var(--text-muted);">No laboratory tests or blood reports on file for this patient.</p>
+            ` : `
+              <div style="display: flex; flex-direction: column; gap: 0.65rem;">
+                ${labOrders.map(o => `
+                  <div class="chart-lab-card">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.4rem;">
+                      <div>
+                        <strong style="color: var(--slate-900);">${this.escapeHtml(o.test_name)}</strong>
+                        <span style="font-size: 0.725rem; color: var(--slate-500);"> (${this.escapeHtml(o.id)})</span>
+                      </div>
+                      <span class="badge ${o.status === 'completed' ? 'badge-success' : o.status === 'in_analysis' ? 'badge-info' : 'badge-warning'}">${o.status === 'completed' ? 'Report Ready' : this.escapeHtml(o.status.replace('_', ' '))}</span>
+                    </div>
+                    ${o.scheduled_date ? `<div style="font-size: 0.75rem; color: var(--slate-500); margin-top: 2px;">📅 ${this.escapeHtml(o.scheduled_date)}${o.time_slot ? ` • 🕒 ${this.escapeHtml(o.time_slot)}` : ''}</div>` : ''}
+                    <div class="cell-wrap-break" style="font-size: 0.8rem; color: var(--slate-700); margin-top: 0.35rem;">
+                      <strong>Findings:</strong> ${this.escapeHtml(o.result_value || 'Pending laboratory analysis')}
+                    </div>
+                    <div style="display: flex; gap: 0.45rem; flex-wrap: wrap; margin-top: 0.5rem;">
+                      ${o.report_file_name ? `
+                        <button type="button" class="btn btn-primary btn-sm" onclick="LabView.downloadReport('${this.escapeHtml(o.id)}', '${this.escapeHtml(o.report_file_name)}')">⬇️ ${this.escapeHtml(o.report_file_name)}</button>
+                      ` : ''}
+                      <button type="button" class="btn btn-secondary btn-sm" onclick="LabView.viewOrderDetails('${this.escapeHtml(o.id)}')">📄 Full Report</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            `}
           </div>
 
           <!-- Clinical Records & Vitals Timeline -->

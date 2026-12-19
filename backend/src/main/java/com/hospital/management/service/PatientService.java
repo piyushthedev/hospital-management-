@@ -86,6 +86,7 @@ public class PatientService {
                 """, id));
         patient.put("appointments", jdbc.queryForList("SELECT * FROM appointments WHERE patient_id = ? ORDER BY appointment_date DESC, time_slot DESC", id));
         patient.put("invoices", jdbc.queryForList("SELECT * FROM invoices WHERE patient_id = ? ORDER BY issue_date DESC", id));
+        patient.put("lab_orders", jdbc.queryForList("SELECT * FROM lab_orders WHERE patient_id = ? ORDER BY ordered_at DESC", id));
         return patient;
     }
 

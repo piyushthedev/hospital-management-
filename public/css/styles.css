@@ -3202,6 +3202,139 @@ img, svg, video, canvas {
   padding: 0.85rem;
 }
 
+/* Role-Based Login Portal Picker & Doctor Bed/Lab Dashboard Styles */
+.login-role-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
+  margin-bottom: 0.85rem;
+}
+
+.login-role-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  padding: 0.6rem 0.4rem;
+  border-radius: 12px;
+  border: 1.5px solid var(--slate-200);
+  background: #f8fafc;
+  color: var(--slate-700);
+  font-family: inherit;
+  cursor: pointer;
+  transition: var(--transition);
+  min-height: 60px;
+}
+
+.login-role-card:hover {
+  border-color: var(--primary);
+  background: #f0f9ff;
+}
+
+.login-role-card.active {
+  border-color: var(--primary);
+  background: linear-gradient(135deg, #e0f2fe 0%, #f0f9ff 100%);
+  color: #0c4a6e;
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.16);
+}
+
+.login-role-icon {
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.login-role-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+.login-portal-banner {
+  background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+  border: 1px solid #bae6fd;
+  border-radius: 12px;
+  padding: 0.65rem 0.85rem;
+  margin-bottom: 1rem;
+  text-align: center;
+}
+
+.dashboard-role-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 0.2rem 0.6rem;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.bed-location-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 0.25rem 0.6rem;
+  border-radius: 8px;
+  background: #f1f5f9;
+  color: var(--slate-700);
+}
+
+.bed-location-pill.is-admitted {
+  background: #dbeafe;
+  color: #1e40af;
+  border: 1px solid #93c5fd;
+}
+
+.bed-location-banner {
+  background: #f8fafc;
+  border: 1px solid var(--slate-200);
+  color: var(--slate-700);
+  border-radius: var(--radius-md);
+  padding: 0.75rem 1rem;
+  font-size: 0.86rem;
+  margin-bottom: 0.25rem;
+}
+
+.bed-location-banner.is-admitted {
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+  border-color: #93c5fd;
+  color: #1e3a8a;
+}
+
+.doctor-admitted-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  background: #f8fafc;
+  border: 1px solid var(--slate-200);
+  border-radius: var(--radius-md);
+  padding: 1rem;
+}
+
+.chart-lab-card {
+  background: #f8fafc;
+  border: 1px solid var(--slate-200);
+  border-left: 3px solid var(--primary);
+  border-radius: 0 10px 10px 0;
+  padding: 0.75rem 0.9rem;
+  margin-bottom: 0.55rem;
+}
+
+.chart-lab-card:last-child {
+  margin-bottom: 0;
+}
+
+@media (max-width: 380px) {
+  .login-role-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 
 
 
