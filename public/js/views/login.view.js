@@ -1,25 +1,25 @@
 /**
- * Authentication & Login View - Tubik HealthTech Aesthetic
- * Supports: Password, OTP Verification, Biometric Fingerprint (Touch ID), and Account Creation
+ * Authentication & Login View - Clean, Minimal Design
+ * Supports: Role-based Password Sign In, OTP Verification, Touch ID, and Account Registration
  */
-const LOGIN_PORTALS = [
-  { role: 'admin', icon: '👑', label: 'Admin', title: 'Administration Portal', desc: 'Full hospital governance, roster, audit logs & operations' },
-  { role: 'doctor', icon: '🩺', label: 'Doctor', title: 'Doctor Clinical Portal', desc: 'View assigned patients, ward/bed locations, lab reports & mark visits' },
-  { role: 'patient', icon: '👤', label: 'Patient', title: 'Patient Health Portal', desc: 'Book doctor visits, blood test slots & download your lab reports' },
-  { role: 'accountant', icon: '💳', label: 'Accountant', title: 'Accounts & Billing Portal', desc: 'Manage patient invoices, insurance claims & payment collections' },
-  { role: 'staff', icon: '📋', label: 'Staff / Nurse', title: 'Staff & Nursing Portal', desc: 'Patient intake, bed admissions, vitals & appointment triage' },
-  { role: 'lab_staff', icon: '🧪', label: 'Lab Staff', title: 'Laboratory Staff Portal', desc: 'Upload patient blood & pathology report files (PDF/IMG/TXT)' }
+const LOGIN_ROLES = [
+  { role: 'admin', label: 'Admin' },
+  { role: 'doctor', label: 'Doctor' },
+  { role: 'patient', label: 'Patient' },
+  { role: 'accountant', label: 'Accountant' },
+  { role: 'staff', label: 'Staff / Nurse' },
+  { role: 'lab_staff', label: 'Lab Staff' }
 ];
 
 const LoginView = {
-  currentTab: 'password', // 'password' | 'otp' | 'biometric' | 'register' | 'labstaff'
-  selectedRole: 'admin',
+  currentTab: 'password', // 'password' | 'otp' | 'biometric' | 'register'
+  selectedRole: 'patient',
   otpState: {
     identifier: '',
     secondary: '',
     email: '',
     phone: '',
-    step: 'request', // 'request' | 'verify'
+    step: 'request',
     sentCode: '',
     demoMode: false,
     emailMask: '',
@@ -28,138 +28,84 @@ const LoginView = {
   },
   biometricState: {
     email: '',
-    status: 'idle', // 'idle' | 'scanning' | 'success' | 'error'
-    message: 'Touch the fingerprint sensor or click below to authenticate with Touch ID'
+    status: 'idle',
+    message: 'Touch the sensor or tap below to sign in'
   },
 
   render() {
     return `
       <div class="login-page-shell">
-        <div class="login-card">
-          
-          <!-- Hospital Brand Header -->
-          <div style="text-align: center; margin-bottom: 1.5rem;">
-            <div style="width: 58px; height: 58px; background: linear-gradient(135deg, #0284c7 0%, #06b6d4 100%); border-radius: 18px; display: inline-flex; align-items: center; justify-content: center; font-size: 2rem; color: white; margin-bottom: 0.75rem; box-shadow: 0 10px 25px -5px rgba(2, 132, 199, 0.4);">
-              🏥
-            </div>
-            <h2 style="font-size: 1.55rem; font-weight: 800; color: #0f172a; letter-spacing: -0.02em;">Metropolitan HealthTech</h2>
-            <p style="font-size: 0.85rem; color: #64748b; margin-top: 0.25rem;">Enterprise Clinical & Hospital Security Gateway</p>
+        <div class="login-card login-card-simple">
+          <div class="login-brand-minimal">
+            <div class="login-logo-mark">🏥</div>
+            <h2 class="login-brand-title">Metro General</h2>
+            <p class="login-brand-sub">Hospital Portal</p>
           </div>
 
-          <!-- Auth Mode Navigation Tabs -->
-          <div class="auth-tabs-nav">
-            <button type="button" class="auth-tab-pill ${this.currentTab === 'password' ? 'active' : ''}" onclick="LoginView.switchTab('password')">
-              <span>🔑 Password</span>
-            </button>
-            <button type="button" class="auth-tab-pill ${this.currentTab === 'otp' ? 'active' : ''}" onclick="LoginView.switchTab('otp')">
-              <span>📱 OTP</span>
-            </button>
-            <button type="button" class="auth-tab-pill ${this.currentTab === 'biometric' ? 'active' : ''}" onclick="LoginView.switchTab('biometric')">
-              <span>👆 Touch ID</span>
-            </button>
-            <button type="button" class="auth-tab-pill ${this.currentTab === 'register' ? 'active' : ''}" onclick="LoginView.switchTab('register')">
-              <span>✨ Sign Up</span>
-            </button>
-            <button type="button" class="auth-tab-pill auth-tab-lab ${this.currentTab === 'labstaff' ? 'active' : ''}" onclick="LoginView.switchTab('labstaff')">
-              <span>🧪 Lab Staff</span>
-            </button>
-          </div>
-
-          <!-- Tab Content Containers -->
           <div id="auth-tab-content">
             ${this.renderTabContent()}
           </div>
-
         </div>
       </div>
     `;
   },
 
   renderTabContent() {
-    if (this.currentTab === 'password') {
-      return this.renderPasswordTab();
-    } else if (this.currentTab === 'otp') {
-      return this.renderOtpTab();
-    } else if (this.currentTab === 'biometric') {
-      return this.renderBiometricTab();
-    } else if (this.currentTab === 'register') {
-      return this.renderRegisterTab();
-    } else if (this.currentTab === 'labstaff') {
-      return this.renderLabStaffTab();
-    }
-    return '';
+    if (this.currentTab === 'otp') return this.renderOtpTab();
+    if (this.currentTab === 'biometric') return this.renderBiometricTab();
+    if (this.currentTab === 'register') return this.renderRegisterTab();
+    return this.renderPasswordTab();
+  },
+
+  switchTab(tab) {
+    this.currentTab = tab;
+    const container = document.getElementById('auth-tab-content');
+    if (container) container.innerHTML = this.renderTabContent();
+  },
+
+  getRoleLabel(role) {
+    return (LOGIN_ROLES.find(r => r.role === role) || LOGIN_ROLES[0]).label;
   },
 
   routeAfterLogin() {
     App.navigate(api.user?.role === 'lab_staff' ? 'lab' : 'dashboard');
   },
 
-  switchTab(tab) {
-    this.currentTab = tab;
-    const container = document.getElementById('auth-tab-content');
-    if (container) {
-      container.innerHTML = this.renderTabContent();
-    }
-    document.querySelectorAll('.auth-tab-pill').forEach(btn => {
-      btn.classList.toggle('active', btn.getAttribute('onclick')?.includes(`'${tab}'`));
-    });
-  },
-
-  // --- TAB 1: Role-Based Password Login ---
-  getPortalMeta(role) {
-    return LOGIN_PORTALS.find(p => p.role === role) || LOGIN_PORTALS[0];
-  },
-
-  selectRolePortal(role) {
-    this.selectedRole = role;
-    const container = document.getElementById('auth-tab-content');
-    if (this.currentTab === 'password' && container) {
-      container.innerHTML = this.renderPasswordTab();
-    }
-  },
-
+  // --- Main Simple Password Sign In ---
   renderPasswordTab() {
-    const portal = this.getPortalMeta(this.selectedRole);
     return `
-      <div style="text-align: center; margin-bottom: 0.9rem;">
-        <h3 style="font-size: 1.1rem; font-weight: 800; color: var(--slate-900);">Select Who Is Signing In</h3>
-        <p style="font-size: 0.78rem; color: #64748b; margin-top: 0.15rem;">Choose your hospital role section, then enter your credentials</p>
-      </div>
-
-      <div class="login-role-grid" role="radiogroup" aria-label="Select login role">
-        ${LOGIN_PORTALS.map(p => `
-          <button type="button" class="login-role-card ${this.selectedRole === p.role ? 'active' : ''}" role="radio" aria-checked="${this.selectedRole === p.role}" onclick="LoginView.selectRolePortal('${p.role}')">
-            <span class="login-role-icon">${p.icon}</span>
-            <span class="login-role-label">${p.label}</span>
-          </button>
-        `).join('')}
-      </div>
-
-      <div class="login-portal-banner">
-        <div style="font-size: 0.85rem; font-weight: 800; color: #0c4a6e;">${portal.icon} ${portal.title}</div>
-        <div style="font-size: 0.74rem; color: #0369a1; margin-top: 2px;">${portal.desc}</div>
-      </div>
-
       <form id="login-form" onsubmit="LoginView.handleSubmit(event)">
         <div class="form-group">
-          <label class="form-label" for="login-email">${portal.label} Email Address</label>
-          <input type="email" id="login-email" class="form-input" placeholder="${portal.role === 'lab_staff' ? 'lab.tech@hospital.org' : 'you@hospital.org'}" autocomplete="email" required value="">
+          <label class="form-label" for="login-role">Sign in as</label>
+          <select id="login-role" class="form-select" onchange="LoginView.selectedRole = this.value">
+            ${LOGIN_ROLES.map(r => `
+              <option value="${r.role}" ${this.selectedRole === r.role ? 'selected' : ''}>${r.label}</option>
+            `).join('')}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="login-email">Email</label>
+          <input type="email" id="login-email" class="form-input" placeholder="you@hospital.org" autocomplete="email" required value="">
         </div>
 
         <div class="form-group">
           <label class="form-label" for="login-password">Password</label>
-          <input type="password" id="login-password" class="form-input" placeholder="Enter your password" autocomplete="current-password" required value="">
+          <input type="password" id="login-password" class="form-input" placeholder="Enter password" autocomplete="current-password" required value="">
         </div>
 
-        <div id="login-error" style="color: var(--rose); font-size: 0.8rem; font-weight: 600; margin-bottom: 1rem; display: none;"></div>
+        <div id="login-error" class="login-error-msg"></div>
 
-        <button type="submit" id="login-submit-btn" class="btn btn-primary" style="width: 100%; padding: 0.85rem; font-size: 0.95rem; margin-top: 0.5rem; border-radius: 12px;">
-          ${portal.icon} Sign In as ${portal.label}
+        <button type="submit" id="login-submit-btn" class="btn btn-primary login-submit-btn">
+          Sign In
         </button>
 
-        <div style="text-align: center; margin-top: 1.1rem; font-size: 0.825rem; color: #64748b;">
-          Don't have an account? 
-          <a href="javascript:void(0)" onclick="LoginView.switchTab('register')" style="color: var(--primary); font-weight: 700; text-decoration: none;">Create One Here</a>
+        <div class="login-alt-links">
+          <button type="button" class="login-text-link" onclick="LoginView.switchTab('otp')">OTP Login</button>
+          <span class="login-dot">·</span>
+          <button type="button" class="login-text-link" onclick="LoginView.switchTab('biometric')">Touch ID</button>
+          <span class="login-dot">·</span>
+          <button type="button" class="login-text-link is-primary" onclick="LoginView.switchTab('register')">Create Account</button>
         </div>
       </form>
     `;
@@ -167,25 +113,27 @@ const LoginView = {
 
   async handleSubmit(event) {
     if (event && event.preventDefault) event.preventDefault();
+    const roleSelect = document.getElementById('login-role');
+    if (roleSelect) this.selectedRole = roleSelect.value;
 
     const email = document.getElementById('login-email')?.value.trim();
     const password = document.getElementById('login-password')?.value;
     const errorEl = document.getElementById('login-error');
     const submitBtn = document.getElementById('login-submit-btn');
-    const portal = this.getPortalMeta(this.selectedRole);
+    const expectedLabel = this.getRoleLabel(this.selectedRole);
 
     if (errorEl) errorEl.style.display = 'none';
     if (submitBtn) {
       submitBtn.disabled = true;
-      submitBtn.innerText = 'Verifying credentials...';
+      submitBtn.innerText = 'Signing in...';
     }
 
     try {
       await api.auth.login(email, password);
-      if (api.user?.role !== portal.role) {
-        const actualRole = (api.user?.role || 'unknown').replace('_', ' ').toUpperCase();
+      if (api.user?.role !== this.selectedRole) {
+        const actualRole = this.getRoleLabel(api.user?.role);
         api.clearSession();
-        throw new Error(`This account has role "${actualRole}", not "${portal.label}". Please select the matching login section above.`);
+        throw new Error(`Account is "${actualRole}", not "${expectedLabel}". Change "Sign in as" and try again.`);
       }
       showToast(`Welcome back, ${api.user.name}!`, 'success');
       this.routeAfterLogin();
@@ -196,7 +144,7 @@ const LoginView = {
       }
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.innerText = `${portal.icon} Sign In as ${portal.label}`;
+        submitBtn.innerText = 'Sign In';
       }
     }
   },
@@ -236,48 +184,45 @@ const LoginView = {
     if (channels.email) {
       items.push(`
         <div class="otp-channel-row">
-          <span class="cell-wrap-break">📧 Email: <strong>${this.escapeHtml(channels.email.target)}</strong></span>
-          ${statusBadge(channels.email.status, 'Email Sent')}
+          <span class="cell-wrap-break">Email: <strong>${this.escapeHtml(channels.email.target)}</strong></span>
+          ${statusBadge(channels.email.status, 'Sent')}
         </div>
       `);
     }
     if (channels.sms) {
       items.push(`
         <div class="otp-channel-row">
-          <span class="cell-wrap-break">📱 SMS: <strong>${this.escapeHtml(channels.sms.target)}</strong></span>
-          ${statusBadge(channels.sms.status, 'SMS Sent')}
+          <span class="cell-wrap-break">SMS: <strong>${this.escapeHtml(channels.sms.target)}</strong></span>
+          ${statusBadge(channels.sms.status, 'Sent')}
         </div>
       `);
     }
     return items.join('');
   },
 
-  // --- TAB 2: OTP Verification ---
+  // --- OTP Login ---
   renderOtpTab() {
     if (this.otpState.step === 'request') {
       return `
-        <div style="text-align: center; margin-bottom: 1.25rem;">
-          <div style="font-size: 2.25rem; margin-bottom: 0.25rem;">📱</div>
-          <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--slate-900);">One-Time Password (OTP) Login</h3>
-          <p style="font-size: 0.825rem; color: #64748b;">Enter your Mobile Number or Email ID to get a 6-digit OTP on your mail ID and mobile number</p>
-        </div>
-
         <form onsubmit="LoginView.handleRequestOtp(event)">
+          <div class="login-sub-heading">OTP Login</div>
           <div class="form-group">
-            <label class="form-label">Mobile Number or Email ID</label>
-            <input type="text" id="otp-identifier" class="form-input" value="${this.escapeHtml(this.otpState.identifier)}" placeholder="Enter mobile number or email ID" required>
+            <label class="form-label" for="otp-identifier">Mobile Number or Email</label>
+            <input type="text" id="otp-identifier" class="form-input" value="${this.escapeHtml(this.otpState.identifier)}" placeholder="Enter phone or email" required>
           </div>
 
           <div class="form-group">
-            <label class="form-label">Also Send OTP To (Optional Email or Mobile Number)</label>
-            <input type="text" id="otp-secondary" class="form-input" value="${this.escapeHtml(this.otpState.secondary)}" placeholder="Optional: add email or mobile to receive OTP on both">
+            <label class="form-label" for="otp-secondary">Also send to (optional)</label>
+            <input type="text" id="otp-secondary" class="form-input" value="${this.escapeHtml(this.otpState.secondary)}" placeholder="Optional email or phone">
           </div>
 
-          <div id="otp-req-error" style="color: var(--rose); font-size: 0.8rem; font-weight: 600; margin-bottom: 1rem; display: none;"></div>
+          <div id="otp-req-error" class="login-error-msg"></div>
 
-          <button type="submit" id="otp-send-btn" class="btn btn-primary" style="width: 100%; padding: 0.85rem; border-radius: 12px;">
-            <span>Send 6-Digit Verification Code</span>
-          </button>
+          <button type="submit" id="otp-send-btn" class="btn btn-primary login-submit-btn">Send OTP</button>
+
+          <div class="login-alt-links">
+            <button type="button" class="login-text-link" onclick="LoginView.switchTab('password')">← Back to Sign In</button>
+          </div>
         </form>
       `;
     }
@@ -285,63 +230,42 @@ const LoginView = {
     const targets = [this.otpState.emailMask || this.otpState.email, this.otpState.phoneMask || this.otpState.phone].filter(Boolean);
     const targetLabel = targets.join(' & ') || this.otpState.identifier;
 
-    // Step: Verify
     return `
-      <div style="text-align: center; margin-bottom: 1rem;">
-        <div style="font-size: 2rem; margin-bottom: 0.25rem;">📩</div>
-        <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--slate-900);">Verify Security Code</h3>
-        <p style="font-size: 0.825rem; color: #64748b;">
-          Enter the 6-digit code dispatched to <strong>${this.escapeHtml(targetLabel)}</strong>
-        </p>
-      </div>
+      <div class="login-sub-heading">Enter OTP</div>
+      <p style="font-size: 0.8rem; color: #64748b; text-align: center; margin-bottom: 0.85rem;">
+        Sent to <strong>${this.escapeHtml(targetLabel)}</strong>
+      </p>
 
-      <!-- OTP Delivery Status -->
       <div class="otp-dispatch-pill">
-        <div style="display: flex; justify-content: space-between; align-items: center; font-weight: 700; margin-bottom: 0.25rem;">
-          <span>📨 ${this.otpState.demoMode ? 'Demo OTP Dispatch' : 'Live Email & SMS Dispatch'}</span>
-          <span class="badge badge-success" style="font-size: 0.65rem;">${this.otpState.demoMode ? 'Demo Active' : 'Sent'}</span>
+        <div style="display: flex; justify-content: space-between; align-items: center; font-weight: 700;">
+          <span>${this.otpState.demoMode ? 'Demo OTP Active' : 'OTP Dispatched'}</span>
+          <span class="badge badge-success" style="font-size: 0.65rem;">Valid 5m</span>
         </div>
         ${this.renderOtpChannels()}
         ${this.otpState.sentCode ? `
-          <div style="margin-top: 0.55rem;">
-            Demo OTP Code: <strong style="font-size: 1.15rem; letter-spacing: 0.15em; color: var(--primary);">${this.escapeHtml(this.otpState.sentCode)}</strong>
+          <div style="margin-top: 0.45rem;">
+            Code: <strong style="font-size: 1.1rem; letter-spacing: 0.15em; color: var(--primary);">${this.escapeHtml(this.otpState.sentCode)}</strong>
           </div>
-          <div style="font-size: 0.725rem; color: #0369a1; margin-top: 0.2rem;">Valid for 5 minutes. Auto-filled for immediate login.</div>
-        ` : `
-          <div style="font-size: 0.75rem; color: #0369a1; margin-top: 0.45rem;">Check your email inbox and mobile SMS for your 6-digit verification code. Valid for 5 minutes.</div>
-        `}
+        ` : ''}
       </div>
 
       <form onsubmit="LoginView.handleVerifyOtp(event)">
         <div class="form-group">
-          <label class="form-label" style="text-align: center;">Enter 6-Digit Security Code</label>
           <div class="otp-inputs-grid">
-            <input type="text" maxlength="6" inputmode="numeric" autocomplete="one-time-code" id="otp-full-code" class="form-input otp-full-code-input" value="${this.escapeHtml(this.otpState.sentCode)}" placeholder="Enter 6-digit OTP" required>
+            <input type="text" maxlength="6" inputmode="numeric" autocomplete="one-time-code" id="otp-full-code" class="form-input otp-full-code-input" value="${this.escapeHtml(this.otpState.sentCode)}" placeholder="6-digit OTP" required>
           </div>
         </div>
 
-        <div id="otp-verify-error" style="color: var(--rose); font-size: 0.8rem; font-weight: 600; margin-bottom: 1rem; display: none;"></div>
+        <div id="otp-verify-error" class="login-error-msg"></div>
 
-        <button type="submit" id="otp-verify-btn" class="btn btn-primary" style="width: 100%; padding: 0.85rem; border-radius: 12px; margin-bottom: 0.75rem;">
-          Verify OTP & Sign In
-        </button>
+        <button type="submit" id="otp-verify-btn" class="btn btn-primary login-submit-btn">Verify & Sign In</button>
 
-        <div class="otp-actions-row">
-          <a href="javascript:void(0)" onclick="LoginView.resetOtpStep()" style="color: #64748b; text-decoration: none;">← Change Mobile / Email</a>
-          <a href="javascript:void(0)" onclick="LoginView.resendOtp()" style="color: var(--primary); font-weight: 700; text-decoration: none;">Resend Code</a>
+        <div class="otp-actions-row" style="margin-top: 0.9rem;">
+          <button type="button" class="login-text-link" onclick="LoginView.resetOtpStep()">← Change</button>
+          <button type="button" class="login-text-link is-primary" onclick="LoginView.resendOtp()">Resend OTP</button>
         </div>
       </form>
     `;
-  },
-
-  setOtpIdentifier(value) {
-    this.otpState.identifier = value;
-    const input = document.getElementById('otp-identifier');
-    if (input) input.value = value;
-  },
-
-  setOtpEmail(email) {
-    this.setOtpIdentifier(email);
   },
 
   async handleRequestOtp(e) {
@@ -356,7 +280,7 @@ const LoginView = {
     if (errorEl) errorEl.style.display = 'none';
     if (btn) {
       btn.disabled = true;
-      btn.innerText = 'Dispatching OTP...';
+      btn.innerText = 'Sending...';
     }
 
     try {
@@ -374,10 +298,7 @@ const LoginView = {
       this.otpState.step = 'verify';
 
       const targetSummary = [res.email, res.phone].filter(Boolean).join(' & ') || primary;
-      showToast(
-        res.code ? `Demo OTP for ${targetSummary}: ${res.code}` : `OTP sent to ${targetSummary}! Check your phone SMS and/or email inbox.`,
-        'success'
-      );
+      showToast(res.code ? `Demo OTP for ${targetSummary}: ${res.code}` : `OTP sent to ${targetSummary}`, 'success');
       this.switchTab('otp');
     } catch (err) {
       if (errorEl) {
@@ -386,7 +307,7 @@ const LoginView = {
       }
       if (btn) {
         btn.disabled = false;
-        btn.innerText = 'Send 6-Digit Verification Code';
+        btn.innerText = 'Send OTP';
       }
     }
   },
@@ -400,7 +321,7 @@ const LoginView = {
     if (errorEl) errorEl.style.display = 'none';
     if (btn) {
       btn.disabled = true;
-      btn.innerText = 'Validating code...';
+      btn.innerText = 'Verifying...';
     }
 
     try {
@@ -411,7 +332,7 @@ const LoginView = {
         code,
         purpose: 'login'
       });
-      showToast(`OTP verified! Welcome, ${api.user.name}`, 'success');
+      showToast(`Welcome, ${api.user.name}!`, 'success');
       this.routeAfterLogin();
     } catch (err) {
       if (errorEl) {
@@ -420,7 +341,7 @@ const LoginView = {
       }
       if (btn) {
         btn.disabled = false;
-        btn.innerText = 'Verify OTP & Sign In';
+        btn.innerText = 'Verify & Sign In';
       }
     }
   },
@@ -434,32 +355,21 @@ const LoginView = {
     this.handleRequestOtp(null);
   },
 
-  // --- TAB 3: Biometric Fingerprint (Touch ID / Passkey) ---
+  // --- Touch ID Login ---
   renderBiometricTab() {
     const s = this.biometricState;
-
     return `
       <div class="bio-scanner-card">
-        <div style="font-size: 1.15rem; font-weight: 800; color: var(--slate-900); margin-bottom: 0.25rem;">
-          Touch ID & Fingerprint Biometric
-        </div>
-        <p style="font-size: 0.8rem; color: #64748b; max-width: 360px;">
-          Fast, cryptographic biometric authentication using your fingerprint scanner or Apple Touch ID sensor
-        </p>
+        <div class="login-sub-heading" style="margin-bottom: 0.35rem;">Touch ID Sign In</div>
 
-        <!-- Registered Email Input -->
-        <div style="width: 100%; margin-top: 1rem; text-align: left;">
-          <label class="form-label" for="bio-email-input">Registered Email Address</label>
+        <div style="width: 100%; margin-top: 0.5rem; text-align: left;">
+          <label class="form-label" for="bio-email-input">Email</label>
           <input type="email" id="bio-email-input" class="form-input" placeholder="you@hospital.org" value="${this.escapeHtml(s.email)}" oninput="LoginView.biometricState.email = this.value" required>
         </div>
 
-        <!-- Interactive Animated Fingerprint Sensor Widget -->
-        <div class="bio-sensor-ring ${s.status}" id="bio-sensor-ring" onclick="LoginView.scanFingerprint()" title="Touch or click to scan fingerprint">
-          <!-- Animated Laser Beam Scanner -->
+        <div class="bio-sensor-ring ${s.status}" id="bio-sensor-ring" onclick="LoginView.scanFingerprint()" title="Scan fingerprint">
           <div class="bio-laser-beam"></div>
-
-          <!-- Stylized Medical Fingerprint SVG Vector -->
-          <svg width="74" height="74" viewBox="0 0 24 24" fill="none" stroke="${s.status === 'success' ? '#10b981' : s.status === 'scanning' ? '#f59e0b' : '#0284c7'}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="${s.status === 'success' ? '#10b981' : s.status === 'scanning' ? '#f59e0b' : '#0284c7'}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 2C7.03 2 3 6.03 3 11c0 2.12.74 4.07 1.97 5.61"/>
             <path d="M7 11c0-2.76 2.24-5 5-5s5 2.24 5 5c0 1.94-.8 3.69-2.08 4.95"/>
             <path d="M12 8c-1.66 0-3 1.34-3 3 0 1.3.83 2.4 2 2.81"/>
@@ -473,13 +383,17 @@ const LoginView = {
           </svg>
         </div>
 
-        <div id="bio-status-msg" style="font-size: 0.85rem; font-weight: 700; color: ${s.status === 'success' ? 'var(--emerald)' : s.status === 'error' ? 'var(--rose)' : 'var(--slate-700)'}; min-height: 24px;">
+        <div id="bio-status-msg" style="font-size: 0.8rem; font-weight: 600; color: ${s.status === 'success' ? 'var(--emerald)' : s.status === 'error' ? 'var(--rose)' : 'var(--slate-600)'}; min-height: 20px;">
           ${s.message}
         </div>
 
-        <button type="button" class="btn btn-primary" style="margin-top: 1rem; width: 100%; border-radius: 12px; padding: 0.85rem;" onclick="LoginView.scanFingerprint()">
-          <span>👆 Scan Fingerprint / Touch ID</span>
+        <button type="button" class="btn btn-primary login-submit-btn" style="margin-top: 0.85rem;" onclick="LoginView.scanFingerprint()">
+          Scan Fingerprint
         </button>
+
+        <div class="login-alt-links">
+          <button type="button" class="login-text-link" onclick="LoginView.switchTab('password')">← Back to Sign In</button>
+        </div>
       </div>
     `;
   },
@@ -490,7 +404,7 @@ const LoginView = {
     const email = (document.getElementById('bio-email-input')?.value || this.biometricState.email || '').trim();
     if (!email) {
       this.biometricState.status = 'error';
-      this.biometricState.message = 'Please enter your registered email address first';
+      this.biometricState.message = 'Enter your email address first';
       if (ring) ring.className = 'bio-sensor-ring error';
       if (msg) {
         msg.textContent = this.biometricState.message;
@@ -500,88 +414,66 @@ const LoginView = {
     }
 
     this.biometricState.status = 'scanning';
-    this.biometricState.message = 'Scanning biometric template... Touch fingerprint sensor';
-
-    if (ring) {
-      ring.className = 'bio-sensor-ring scanning';
-    }
+    this.biometricState.message = 'Scanning...';
+    if (ring) ring.className = 'bio-sensor-ring scanning';
     if (msg) {
       msg.textContent = this.biometricState.message;
       msg.style.color = '#d97706';
     }
 
-    // Attempt browser WebAuthn passkey if supported
-    let webAuthnDone = false;
-    if (window.PublicKeyCredential && navigator.credentials && window.isSecureContext) {
-      try {
-        // Can optionally invoke navigator.credentials.get
-        webAuthnDone = true;
-      } catch (e) {
-        console.log('WebAuthn hardware fallback to biometric simulation:', e);
-      }
-    }
-
-    // Realistic scanning delay (850ms) for visual haptic feel
     setTimeout(async () => {
       try {
         await api.auth.loginWithBiometric(email, 'fingerprint-scanner-v1');
         this.biometricState.status = 'success';
-        this.biometricState.message = `✓ Biometric recognized! Welcome, ${api.user.name}`;
-
+        this.biometricState.message = `Verified — ${api.user.name}`;
         if (ring) ring.className = 'bio-sensor-ring success';
         if (msg) {
           msg.textContent = this.biometricState.message;
           msg.style.color = '#10b981';
         }
-
-        showToast(`Fingerprint authenticated! Welcome, ${api.user.name}`, 'success');
-        setTimeout(() => this.routeAfterLogin(), 600);
+        showToast(`Welcome, ${api.user.name}!`, 'success');
+        setTimeout(() => this.routeAfterLogin(), 500);
       } catch (err) {
         this.biometricState.status = 'error';
-        this.biometricState.message = `✕ Biometric match failed: ${err.message}`;
+        this.biometricState.message = err.message;
         if (ring) ring.className = 'bio-sensor-ring error';
         if (msg) {
           msg.textContent = this.biometricState.message;
           msg.style.color = '#ef4444';
         }
       }
-    }, 850);
+    }, 700);
   },
 
-  // --- TAB 4: Account Registration / Create User ---
+  // --- Create Account ---
   renderRegisterTab() {
     return `
-      <div style="text-align: center; margin-bottom: 1.25rem;">
-        <h3 style="font-size: 1.2rem; font-weight: 800; color: var(--slate-900);">Create Hospital Account</h3>
-        <p style="font-size: 0.8rem; color: #64748b;">Sign up for patient access or hospital staff portal</p>
-      </div>
-
       <form onsubmit="LoginView.handleRegister(event)">
+        <div class="login-sub-heading">Create Account</div>
         <div class="form-group">
           <label class="form-label" for="reg-name">Full Name</label>
-          <input type="text" id="reg-name" class="form-input" placeholder="e.g. Jane Doe" autocomplete="name" required>
+          <input type="text" id="reg-name" class="form-input" placeholder="Full name" autocomplete="name" required>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="reg-email">Email Address</label>
-          <input type="email" id="reg-email" class="form-input" placeholder="name@hospital.org" autocomplete="email" required>
+          <label class="form-label" for="reg-email">Email</label>
+          <input type="email" id="reg-email" class="form-input" placeholder="you@hospital.org" autocomplete="email" required>
         </div>
 
         <div class="form-grid" style="margin-bottom: 1rem;">
           <div class="form-group">
-            <label class="form-label" for="reg-role">Account Role</label>
+            <label class="form-label" for="reg-role">Role</label>
             <select id="reg-role" class="form-select">
-              <option value="patient">Patient (Inpatient / Outpatient)</option>
-              <option value="staff">Clinical Staff / Nurse</option>
-              <option value="lab_staff">Laboratory Staff / Technician</option>
-              <option value="doctor">Physician / Doctor</option>
-              <option value="accountant">Billing & Finance</option>
+              <option value="patient">Patient</option>
+              <option value="doctor">Doctor</option>
+              <option value="staff">Staff / Nurse</option>
+              <option value="lab_staff">Lab Staff</option>
+              <option value="accountant">Accountant</option>
             </select>
           </div>
-
           <div class="form-group">
-            <label class="form-label" for="reg-phone">Phone Number (for OTP)</label>
-            <input type="tel" id="reg-phone" class="form-input" placeholder="+91 98765 43210" inputmode="tel" autocomplete="tel" value="" required>
+            <label class="form-label" for="reg-phone">Phone</label>
+            <input type="tel" id="reg-phone" class="form-input" placeholder="+91 98765 43210" inputmode="tel" autocomplete="tel" required>
           </div>
         </div>
 
@@ -591,20 +483,17 @@ const LoginView = {
             <input type="password" id="reg-pass" class="form-input" placeholder="Min. 6 chars" autocomplete="new-password" required minlength="6">
           </div>
           <div class="form-group">
-            <label class="form-label" for="reg-pass-confirm">Confirm Password</label>
-            <input type="password" id="reg-pass-confirm" class="form-input" placeholder="Repeat password" autocomplete="new-password" required minlength="6">
+            <label class="form-label" for="reg-pass-confirm">Confirm</label>
+            <input type="password" id="reg-pass-confirm" class="form-input" placeholder="Repeat" autocomplete="new-password" required minlength="6">
           </div>
         </div>
 
-        <div id="reg-error" style="color: var(--rose); font-size: 0.8rem; font-weight: 600; margin-bottom: 1rem; display: none;"></div>
+        <div id="reg-error" class="login-error-msg"></div>
 
-        <button type="submit" id="reg-submit-btn" class="btn btn-primary" style="width: 100%; padding: 0.85rem; border-radius: 12px; margin-top: 0.5rem;">
-          Create Account & Sign In
-        </button>
+        <button type="submit" id="reg-submit-btn" class="btn btn-primary login-submit-btn">Create Account</button>
 
-        <div style="text-align: center; margin-top: 1rem; font-size: 0.825rem; color: #64748b;">
-          Already registered? 
-          <a href="javascript:void(0)" onclick="LoginView.switchTab('password')" style="color: var(--primary); font-weight: 700; text-decoration: none;">Sign In</a>
+        <div class="login-alt-links">
+          <button type="button" class="login-text-link" onclick="LoginView.switchTab('password')">← Back to Sign In</button>
         </div>
       </form>
     `;
@@ -612,7 +501,6 @@ const LoginView = {
 
   async handleRegister(e) {
     if (e && e.preventDefault) e.preventDefault();
-
     const name = document.getElementById('reg-name')?.value.trim();
     const email = document.getElementById('reg-email')?.value.trim();
     const role = document.getElementById('reg-role')?.value;
@@ -633,12 +521,12 @@ const LoginView = {
     if (errorEl) errorEl.style.display = 'none';
     if (btn) {
       btn.disabled = true;
-      btn.innerText = 'Creating account...';
+      btn.innerText = 'Creating...';
     }
 
     try {
       await api.auth.register({ name, email, role, phone, password });
-      showToast(`Account created successfully! Welcome, ${name}!`, 'success');
+      showToast(`Welcome, ${name}!`, 'success');
       this.routeAfterLogin();
     } catch (err) {
       if (errorEl) {
@@ -647,76 +535,7 @@ const LoginView = {
       }
       if (btn) {
         btn.disabled = false;
-        btn.innerText = 'Create Account & Sign In';
-      }
-    }
-  },
-
-  // --- TAB 5: Dedicated Laboratory Staff Login Portal ---
-  renderLabStaffTab() {
-    return `
-      <div class="lab-login-header-card">
-        <div style="font-size: 2rem; margin-bottom: 0.25rem;">🧪</div>
-        <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--slate-900);">Laboratory Staff Portal</h3>
-        <p style="font-size: 0.8rem; color: #0369a1; margin-top: 0.2rem;">
-          Dedicated sign-in for pathology technicians to upload patient blood & diagnostic reports
-        </p>
-      </div>
-
-      <form id="labstaff-login-form" onsubmit="LoginView.handleLabStaffSubmit(event)">
-        <div class="form-group">
-          <label class="form-label" for="labstaff-email">Lab Staff Email</label>
-          <input type="email" id="labstaff-email" class="form-input" placeholder="lab.tech@hospital.org" autocomplete="email" required value="">
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="labstaff-password">Password</label>
-          <input type="password" id="labstaff-password" class="form-input" placeholder="Enter lab staff password" autocomplete="current-password" required value="">
-        </div>
-
-        <div id="labstaff-error" style="color: var(--rose); font-size: 0.8rem; font-weight: 600; margin-bottom: 1rem; display: none;"></div>
-
-        <button type="submit" id="labstaff-submit-btn" class="btn btn-primary" style="width: 100%; padding: 0.85rem; font-size: 0.95rem; margin-top: 0.5rem; border-radius: 12px;">
-          🧪 Sign In to Lab Portal
-        </button>
-
-        <div style="text-align: center; margin-top: 1rem; font-size: 0.78rem; color: #64748b;">
-          New lab technician?
-          <a href="javascript:void(0)" onclick="LoginView.switchTab('register')" style="color: var(--primary); font-weight: 700; text-decoration: none;">Register as Lab Staff</a>
-        </div>
-      </form>
-    `;
-  },
-
-  async handleLabStaffSubmit(event) {
-    if (event && event.preventDefault) event.preventDefault();
-    const email = document.getElementById('labstaff-email')?.value.trim();
-    const password = document.getElementById('labstaff-password')?.value;
-    const errorEl = document.getElementById('labstaff-error');
-    const submitBtn = document.getElementById('labstaff-submit-btn');
-
-    if (errorEl) errorEl.style.display = 'none';
-    if (submitBtn) {
-      submitBtn.disabled = true;
-      submitBtn.innerText = 'Signing into Lab Portal...';
-    }
-
-    try {
-      await api.auth.login(email, password);
-      if (!['lab_staff', 'admin', 'doctor', 'staff'].includes(api.user?.role)) {
-        api.clearSession();
-        throw new Error('This login section is restricted to Laboratory Staff. Please use the Password or OTP tab.');
-      }
-      showToast(`Lab Portal ready! Welcome, ${api.user.name}`, 'success');
-      App.navigate('lab');
-    } catch (err) {
-      if (errorEl) {
-        errorEl.textContent = err.message || 'Lab staff login failed';
-        errorEl.style.display = 'block';
-      }
-      if (submitBtn) {
-        submitBtn.disabled = false;
-        submitBtn.innerText = '🧪 Sign In to Lab Portal';
+        btn.innerText = 'Create Account';
       }
     }
   }

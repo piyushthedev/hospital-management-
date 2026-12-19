@@ -3335,6 +3335,113 @@ img, svg, video, canvas {
   }
 }
 
+/* Simple Minimal Login Card */
+.login-card-simple {
+  max-width: 390px;
+  border-radius: 20px;
+  padding: 2rem 1.75rem;
+  box-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.12);
+}
+
+.login-brand-minimal {
+  text-align: center;
+  margin-bottom: 1.5rem;
+}
+
+.login-logo-mark {
+  width: 48px;
+  height: 48px;
+  background: linear-gradient(135deg, #0284c7 0%, #06b6d4 100%);
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.55rem;
+  color: #ffffff;
+  margin-bottom: 0.6rem;
+}
+
+.login-brand-title {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.02em;
+}
+
+.login-brand-sub {
+  font-size: 0.82rem;
+  color: #64748b;
+  margin-top: 0.15rem;
+}
+
+.login-sub-heading {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--slate-900);
+  text-align: center;
+  margin-bottom: 1rem;
+}
+
+.login-card-simple .form-group {
+  margin-bottom: 0.95rem;
+}
+
+.login-error-msg {
+  color: var(--rose);
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-bottom: 0.85rem;
+  display: none;
+}
+
+.login-submit-btn {
+  width: 100%;
+  padding: 0.8rem;
+  font-size: 0.95rem;
+  border-radius: 10px;
+  margin-top: 0.25rem;
+}
+
+.login-alt-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 1.25rem;
+}
+
+.login-text-link {
+  background: none;
+  border: none;
+  padding: 0.2rem 0.15rem;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #64748b;
+  cursor: pointer;
+}
+
+.login-text-link:hover {
+  color: var(--slate-900);
+}
+
+.login-text-link.is-primary {
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.login-dot {
+  color: #cbd5e1;
+  user-select: none;
+}
+
+@media (max-width: 480px) {
+  .login-card-simple {
+    padding: 1.6rem 1.25rem;
+  }
+}
+
 
 
 
