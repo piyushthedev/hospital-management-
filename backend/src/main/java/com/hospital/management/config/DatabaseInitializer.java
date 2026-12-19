@@ -562,9 +562,9 @@ public class DatabaseInitializer {
 
     private void seedInitialData() {
         seedDefaultPaymentMethods();
-        seedLabStaffAccount();
         Long userCount = jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class);
         if (userCount != null && userCount > 0) {
+            seedLabStaffAccount();
             return;
         }
 
@@ -585,6 +585,7 @@ public class DatabaseInitializer {
         insert(SQL_INSERT_USER, "USR-STAFF2", "reception@hospital.org", staffHash, "James Wilson (Reception)", "staff", "+1 (555) 100-0006", now, now);
         insert(SQL_INSERT_USER, USR_ACCT, "accountant@hospital.org", acctHash, "Patricia Mills (Billing)", "accountant", "+1 (555) 100-0007", now, now);
         insert(SQL_INSERT_USER, USR_PAT1, "patient.doe@hospital.org", patHash, NAME_ELEANOR, "patient", "+1 (555) 200-0001", now, now);
+        seedLabStaffAccount();
 
         insert(SQL_INSERT_DEPT, DEP_CARDIO, DEPT_CARDIO, "CARD", "Comprehensive heart and cardiovascular disease treatment and surgery", DOC_CHEN, NAME_DR_CHEN, "3rd Floor - Wing A", "Ext 301", 30, now);
         insert(SQL_INSERT_DEPT, DEP_NEURO, DEPT_NEURO, "NEUR", "Advanced brain, spine and central nervous system disorders care", DOC_MARCUS, NAME_DR_MARCUS, "4th Floor - Wing B", "Ext 401", 25, now);
