@@ -25,7 +25,19 @@ const LabView = {
   },
 
   isClinician() {
-    return ['admin', 'doctor', 'staff'].includes(api.user?.role);
+    return ['admin', 'doctor', 'staff', 'lab_staff'].includes(api.user?.role);
+  },
+
+  isLabStaff() {
+    return api.user?.role === 'lab_staff';
+  },
+
+  formatFileSize(bytes) {
+    const size = Number(bytes || 0);
+    if (!size) return '';
+    if (size < 1024) return `${size} B`;
+    if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+    return `${(size / (1024 * 1024)).toFixed(2)} MB`;
   },
 
   formatCollectionType(type) {
@@ -59,12 +71,27 @@ const LabView = {
     }
 
     const isPatient = api.user?.role === 'patient';
+    const isLabStaff = this.isLabStaff();
     const totalOrders = this.ordersList.length;
     const completedOrders = this.ordersList.filter(o => o.status === 'completed').length;
     const pendingOrders = this.ordersList.filter(o => !['completed', 'cancelled'].includes(o.status)).length;
     const totalTests = this.testsList.length;
 
     return `
+      ${isLabStaff ? `
+        <div class="lab-staff-banner">
+          <div>
+            <div style="font-size: 0.95rem; font-weight: 800; color: #0c4a6e;">🧪 Laboratory Staff Report Upload Portal</div>
+            <div style="font-size: 0.8rem; color: #0369a1; margin-top: 2px;">
+              ${pendingOrders} test order${pendingOrders === 1 ? '' : 's'} awaiting sample collection or report upload. Select <strong>📤 Upload</strong> on any patient test to attach PDF, PNG, JPG, or TXT reports.
+            </div>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="LabView.filterPendingUploads()">
+            ⏳ Show Pending (${pendingOrders})
+          </button>
+        </div>
+      ` : ''}
+
       <div class="patients-page-header">
         <div>
           <h2 class="patients-page-title">Diagnostic Laboratory & Pathology</h2>
@@ -181,6 +208,24 @@ const LabView = {
     `;
   },
 
+  filterPendingUploads() {
+    this.switchTab('orders');
+    const sel = document.getElementById('lab-status-filter');
+    if (sel) {
+      sel.value = 'ordered';
+      this.handleFilter();
+    }
+  },
+
+  async downloadReport(orderId, fileName) {
+    try {
+      await api.lab.downloadReport(orderId, fileName || `${orderId}-report.pdf`);
+      showToast('Downloading lab report file...', 'info');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  },
+
   handleFilter() {
     const search = (document.getElementById('lab-search-input')?.value || '').toLowerCase().trim();
     const status = document.getElementById('lab-status-filter')?.value || '';
@@ -261,6 +306,11 @@ const LabView = {
                       ` : `
                         <span style="font-size: 0.775rem; color: var(--slate-400); font-style: italic;">Awaiting laboratory results</span>
                       `}
+                      ${order.report_file_name ? `
+                        <button type="button" class="lab-file-badge" onclick="LabView.downloadReport('${this.escapeHtml(order.id)}', '${this.escapeHtml(order.report_file_name)}')" title="Download uploaded report file">
+                          📎 ${this.escapeHtml(order.report_file_name)} ${order.report_file_size ? `(${this.formatFileSize(order.report_file_size)})` : ''}
+                        </button>
+                      ` : ''}
                     </td>
                     <td>
                       <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
@@ -268,6 +318,9 @@ const LabView = {
                           ${order.status === 'completed' ? '📄 Report' : '👁️ View'}
                         </button>
                         ${this.isClinician() ? `
+                          <button class="btn btn-primary btn-sm" onclick="LabView.openUploadReportModal('${this.escapeHtml(order.id)}')" title="Upload Patient Report File">
+                            📤 Upload
+                          </button>
                           <button class="btn btn-secondary btn-sm" onclick="LabView.openUpdateStatusModal('${this.escapeHtml(order.id)}')" title="Update Status & Enter Result">
                             ✏️ Update
                           </button>
@@ -393,6 +446,23 @@ const LabView = {
             <div style="font-size: 0.85rem; color: var(--slate-600);">${this.escapeHtml(order.normal_range || 'Standard reference parameters apply.')}</div>
           </div>
 
+          ${order.report_file_name ? `
+            <div style="margin-top: 1rem;">
+              <div class="lab-report-label" style="margin-bottom: 0.35rem;">Attached Lab Report File</div>
+              <div class="lab-file-row">
+                <div>
+                  <div style="font-size: 0.85rem; font-weight: 700; color: var(--slate-800); overflow-wrap: anywhere;">📎 ${this.escapeHtml(order.report_file_name)}</div>
+                  <div style="font-size: 0.725rem; color: var(--slate-500);">
+                    ${order.report_file_size ? this.formatFileSize(order.report_file_size) : ''}${order.report_uploaded_by ? ` • Uploaded by ${this.escapeHtml(order.report_uploaded_by)}` : ''}
+                  </div>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm no-print" onclick="LabView.downloadReport('${this.escapeHtml(order.id)}', '${this.escapeHtml(order.report_file_name)}')">
+                  ⬇️ Download File
+                </button>
+              </div>
+            </div>
+          ` : ''}
+
           ${order.notes ? `
             <div style="margin-top: 1rem;">
               <div class="lab-report-label" style="margin-bottom: 0.3rem;">Clinical Notes / Preparation</div>
@@ -403,10 +473,13 @@ const LabView = {
       </div>
       <div class="modal-footer modal-footer-stacked-mobile no-print">
         <button class="btn btn-secondary" onclick="App.closeActiveModal()">Close</button>
+        ${order.report_file_name ? `
+          <button class="btn btn-secondary" onclick="LabView.downloadReport('${this.escapeHtml(order.id)}', '${this.escapeHtml(order.report_file_name)}')">⬇️ Download Report</button>
+        ` : ''}
         <button class="btn btn-secondary" onclick="window.print()">🖨️ Print / Save PDF</button>
         ${this.isClinician() ? `
-          <button class="btn btn-primary" onclick="App.closeActiveModal(); LabView.openUpdateStatusModal('${this.escapeHtml(order.id)}')">
-            Update Result
+          <button class="btn btn-primary" onclick="App.closeActiveModal(); LabView.openUploadReportModal('${this.escapeHtml(order.id)}')">
+            📤 Upload Report
           </button>
         ` : ''}
       </div>
@@ -555,6 +628,109 @@ const LabView = {
       App.navigate('lab');
     } catch (err) {
       showToast(err.message, 'error');
+    }
+  },
+
+  openUploadReportModal(orderId) {
+    const order = this.ordersList.find(o => o.id === orderId);
+    if (!order) return;
+
+    App.showDynamicModal(`
+      <div class="modal-header">
+        <div>
+          <h3>Upload Patient Lab Report</h3>
+          <p class="modal-subtitle">Order ${this.escapeHtml(order.id)} • Attached to ${this.escapeHtml(order.patient_name)}</p>
+        </div>
+        <button class="modal-close-btn" aria-label="Close upload modal" onclick="App.closeActiveModal()">✕</button>
+      </div>
+      <form class="modal-form" onsubmit="LabView.submitUploadReport(event, '${this.escapeHtml(order.id)}')">
+        <div class="modal-body register-patient-body">
+          <div class="form-section-card">
+            <div class="form-section-heading">👤 Attached Patient Test Order</div>
+            <div style="font-size: 0.9rem; font-weight: 800; color: var(--slate-900);">
+              ${this.escapeHtml(order.patient_name)} <span style="color: var(--primary); font-weight: 700;">(${this.escapeHtml(order.patient_id)})</span>
+            </div>
+            <div style="font-size: 0.825rem; color: var(--slate-700); margin-top: 0.25rem;">
+              <strong>Test:</strong> ${this.escapeHtml(order.test_name)}
+            </div>
+            ${order.scheduled_date ? `
+              <div style="font-size: 0.775rem; color: var(--slate-500); margin-top: 0.2rem;">
+                📅 ${this.escapeHtml(order.scheduled_date)} • 🕒 ${this.escapeHtml(order.time_slot || 'Any Lab Hours')}
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="form-group" style="margin-bottom: 0;">
+            <label class="form-label" for="lab-report-file">Attach Report File (PDF, PNG, JPG, TXT • max 5 MB) *</label>
+            <div class="lab-upload-zone">
+              <input type="file" id="lab-report-file" class="form-input" accept=".pdf,.png,.jpg,.jpeg,.txt" required>
+              ${order.report_file_name ? `
+                <div style="font-size: 0.75rem; color: var(--slate-600); margin-top: 0.45rem;">
+                  Current file: <strong>${this.escapeHtml(order.report_file_name)}</strong> (uploading replaces it)
+                </div>
+              ` : ''}
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 0;">
+            <label class="form-label" for="lab-report-result">Result Summary / Key Blood Values</label>
+            <textarea id="lab-report-result" class="form-textarea" rows="3" placeholder="e.g. Hemoglobin: 13.8 g/dL, WBC: 6.8 K/uL, Platelets: 245 K/uL">${this.escapeHtml(order.result_value || '')}</textarea>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 0;">
+            <label class="form-label" for="lab-report-notes">Pathologist / Lab Tech Notes</label>
+            <textarea id="lab-report-notes" class="form-textarea" rows="2" placeholder="Sample verified, reference flags, or instructions">${this.escapeHtml(order.notes || '')}</textarea>
+          </div>
+
+          <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.825rem; font-weight: 600; color: var(--slate-700); cursor: pointer;">
+            <input type="checkbox" id="lab-report-complete" checked style="width: 18px; height: 18px;">
+            Mark as <strong>Report Ready</strong> & publish immediately to patient's Laboratory section
+          </label>
+        </div>
+        <div class="modal-footer modal-footer-stacked-mobile">
+          <button type="button" class="btn btn-secondary" onclick="App.closeActiveModal()">Cancel</button>
+          <button type="submit" id="lab-upload-submit-btn" class="btn btn-primary">📤 Upload & Attach Report</button>
+        </div>
+      </form>
+    `);
+  },
+
+  async submitUploadReport(e, orderId) {
+    e.preventDefault();
+    const fileInput = document.getElementById('lab-report-file');
+    const file = fileInput?.files?.[0];
+    if (!file) {
+      showToast('Please select a report file to upload', 'warning');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('Report file must be 5 MB or smaller', 'warning');
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('result_value', document.getElementById('lab-report-result')?.value || '');
+    formData.append('notes', document.getElementById('lab-report-notes')?.value || '');
+    formData.append('mark_completed', String(document.getElementById('lab-report-complete')?.checked !== false));
+
+    const btn = document.getElementById('lab-upload-submit-btn');
+    if (btn) {
+      btn.disabled = true;
+      btn.innerText = 'Uploading report...';
+    }
+
+    try {
+      await api.lab.uploadReport(orderId, formData);
+      showToast('Lab report uploaded and attached to patient profile!', 'success');
+      App.closeActiveModal();
+      App.navigate('lab');
+    } catch (err) {
+      showToast(err.message, 'error');
+      if (btn) {
+        btn.disabled = false;
+        btn.innerText = '📤 Upload & Attach Report';
+      }
     }
   },
 

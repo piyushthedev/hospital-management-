@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -20,6 +21,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
@@ -431,5 +433,64 @@ class HospitalApiCoverageTests {
         } finally {
             ReflectionTestUtils.setField(authService, "requireLiveOtpDelivery", false);
         }
+    }
+
+    @Test
+    void labStaffPortalAndReportUploadFlow() throws Exception {
+        // 1. Seeded lab staff logs in cleanly
+        Map<String, Object> labLogin = authService.login("lab.tech@hospital.org", "LabStaff123!");
+        String labToken = (String) labLogin.get("token");
+        assertNotNull(labToken);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> labUser = (Map<String, Object>) labLogin.get("user");
+        assertEquals("lab_staff", labUser.get("role"));
+
+        // 2. Lab staff has least-privilege read access (patients allowed, admin users denied)
+        mockMvc.perform(get("/api/patients").header("Authorization", "Bearer " + labToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/admin/users").header("Authorization", "Bearer " + labToken))
+                .andExpect(status().isForbidden());
+
+        // 3. Invalid fake PDF rejected (magic bytes mismatch)
+        MockMultipartFile fakePdf = new MockMultipartFile(
+                "file", "fake.pdf", "application/pdf", "NOT_A_PDF".getBytes(StandardCharsets.UTF_8));
+        mockMvc.perform(multipart("/api/lab/orders/LBO-101/report")
+                        .file(fakePdf)
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .header("Authorization", "Bearer " + labToken))
+                .andExpect(status().isBadRequest());
+
+        // 4. Valid PDF upload succeeds and attaches report metadata
+        byte[] pdfBytes = "%PDF-1.4\n% Test Pathology Report\n".getBytes(StandardCharsets.UTF_8);
+        MockMultipartFile validPdf = new MockMultipartFile(
+                "file", "../../blood_panel.pdf", "application/pdf", pdfBytes);
+        mockMvc.perform(multipart("/api/lab/orders/LBO-101/report")
+                        .file(validPdf)
+                        .param("result_value", "Hb: 14.0 g/dL, WBC: 6.5 K/uL")
+                        .param("notes", "Verified by lab staff")
+                        .param("mark_completed", "true")
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .header("Authorization", "Bearer " + labToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("completed"))
+                .andExpect(jsonPath("$.data.report_file_name").value("blood_panel.pdf"));
+
+        // 5. Patient owns LBO-101 so can download, cannot upload, and cannot download LBO-102
+        mockMvc.perform(get("/api/lab/orders/LBO-101/report")
+                        .header("Authorization", "Bearer " + patientToken))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(content().contentType("application/pdf"))
+                .andExpect(content().bytes(pdfBytes));
+
+        mockMvc.perform(multipart("/api/lab/orders/LBO-101/report")
+                        .file(validPdf)
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .header("Authorization", "Bearer " + patientToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/lab/orders/LBO-102/report")
+                        .header("Authorization", "Bearer " + patientToken))
+                .andExpect(status().isForbidden());
     }
 }

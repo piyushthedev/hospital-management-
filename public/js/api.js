@@ -42,8 +42,9 @@ class ApiClient {
   async request(endpoint, options = {}) {
     const url = `${API_BASE}${endpoint}`;
     const method = (options.method || 'GET').toUpperCase();
+    const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
     const headers = {
-      'Content-Type': 'application/json',
+      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
       ...(options.headers || {})
     };
 
@@ -283,6 +284,29 @@ class ApiClient {
     getOrderById: (id) => this.request(`/lab/orders/${id}`),
     createOrder: (data) => this.request('/lab/orders', { method: 'POST', body: JSON.stringify(data) }),
     updateOrderStatus: (id, data) => this.request(`/lab/orders/${id}/status`, { method: 'PUT', body: JSON.stringify(data) }),
+    uploadReport: (id, formData) => this.request(`/lab/orders/${id}/report`, { method: 'POST', body: formData }),
+    downloadReport: async (id, fallbackFileName = 'lab-report.pdf') => {
+      const headers = {};
+      if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
+      const res = await fetch(`${API_BASE}/lab/orders/${encodeURIComponent(id)}/report`, {
+        method: 'GET',
+        credentials: 'same-origin',
+        headers
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || `Failed to download report (${res.status})`);
+      }
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objUrl;
+      link.download = fallbackFileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(objUrl), 2000);
+    },
     deleteOrder: (id) => this.request(`/lab/orders/${id}`, { method: 'DELETE' })
   };
 

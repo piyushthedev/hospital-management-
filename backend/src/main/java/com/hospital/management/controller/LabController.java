@@ -5,9 +5,14 @@ import com.hospital.management.security.RequireRole;
 import com.hospital.management.service.HelperUtil;
 import com.hospital.management.service.LabService;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Map;
 
@@ -60,10 +65,40 @@ public class LabController {
     }
 
     @PutMapping("/orders/{id}/status")
-    @RequireRole({"admin", "doctor", "staff"})
+    @RequireRole({"admin", "doctor", "staff", "lab_staff"})
     public Map<String, Object> updateOrderStatus(HttpServletRequest req, @PathVariable String id, @RequestBody Map<String, Object> body) {
         String status = HelperUtil.str(body, "status", "");
         return ApiResponseUtil.ok(labService.updateOrderStatus(id, status, body, AuthUser.fromRequest(req)));
+    }
+
+    @PostMapping(value = "/orders/{id}/report", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @RequireRole({"lab_staff", "admin", "doctor", "staff"})
+    public Map<String, Object> uploadReport(
+            HttpServletRequest req,
+            @PathVariable String id,
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "result_value", required = false) String resultValue,
+            @RequestParam(value = "notes", required = false) String notes,
+            @RequestParam(value = "mark_completed", defaultValue = "true") boolean markCompleted
+    ) {
+        return ApiResponseUtil.ok(
+                "Lab report uploaded successfully",
+                labService.uploadReportFile(id, file, resultValue, notes, markCompleted, AuthUser.fromRequest(req))
+        );
+    }
+
+    @GetMapping("/orders/{id}/report")
+    public ResponseEntity<byte[]> downloadReport(HttpServletRequest req, @PathVariable String id) {
+        Map<String, Object> order = labService.getOrderById(id);
+        ApiResponseUtil.assertPatientOwnsRecord(jdbc, AuthUser.fromRequest(req),
+                order.get(ApiResponseUtil.KEY_PATIENT_ID), "Access denied to another patient's lab report file");
+        LabService.LabReportFile report = labService.getReportFile(id);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(report.contentType()))
+                .cacheControl(CacheControl.noStore().cachePrivate())
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(report.fileName()).build().toString())
+                .header("X-Content-Type-Options", "nosniff")
+                .body(report.data());
     }
 
     @DeleteMapping("/orders/{id}")

@@ -16,7 +16,7 @@ import java.util.Set;
 public class AuthService {
 
     private static final String ROLE_PATIENT = "patient";
-    private static final Set<String> ALLOWED_ROLES = Set.of("admin", "doctor", "staff", ROLE_PATIENT, "accountant");
+    private static final Set<String> ALLOWED_ROLES = Set.of("admin", "doctor", "staff", "lab_staff", ROLE_PATIENT, "accountant");
     private static final String SQL_USER_BY_EMAIL = "SELECT * FROM users WHERE LOWER(email) = LOWER(?)";
     private static final String SQL_USER_BY_ID = "SELECT * FROM users WHERE id = ?";
     private static final String LOCAL_IP = "127.0.0.1";

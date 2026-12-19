@@ -4,7 +4,9 @@ import com.hospital.management.security.ApiException;
 import com.hospital.management.security.AuthUser;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -29,6 +31,16 @@ public class LabService {
     private static final String LAB_ORDER_PREFIX = "Lab order ";
     private static final String NOT_FOUND_SUFFIX = "' not found";
     private static final String DATE_PATTERN = "\\d{4}-\\d{2}-\\d{2}";
+    private static final long MAX_REPORT_BYTES = 5L * 1024 * 1024;
+    private static final Map<String, String> ALLOWED_REPORT_TYPES = Map.of(
+            ".pdf", "application/pdf",
+            ".png", "image/png",
+            ".jpg", "image/jpeg",
+            ".jpeg", "image/jpeg",
+            ".txt", "text/plain"
+    );
+
+    public record LabReportFile(String fileName, String contentType, byte[] data) {}
 
     private final JdbcTemplate jdbc;
     private final AuditService audit;
@@ -188,21 +200,145 @@ public class LabService {
         audit.log(user, "LAB_ORDER_STATUS_CHANGED", "lab", LAB_ORDER_PREFIX + id + " status updated to " + status);
 
         if (STATUS_COMPLETED.equals(status) && !HelperUtil.isBlank(finalResult)) {
-            jdbc.update("""
-                    INSERT INTO medical_records (id, patient_id, doctor_id, doctor_name, record_type, diagnosis, notes, created_at)
-                    VALUES (?, ?, ?, ?, 'lab_result', ?, ?, ?)
-                    """,
-                    HelperUtil.generateId("REC"),
-                    order.get(KEY_PATIENT_ID),
-                    order.get(KEY_DOCTOR_ID),
-                    order.get("doctor_name"),
-                    "Diagnostic Lab Report: " + order.get("test_name"),
-                    "Result: " + finalResult + " (Reference: " + HelperUtil.str(order, KEY_NORMAL_RANGE, "Standard") + "). " + (finalNotes != null ? finalNotes : ""),
-                    now
-            );
+            recordLabResult(order, finalResult, finalNotes, now);
         }
 
         return getOrderById(id);
+    }
+
+    public Map<String, Object> uploadReportFile(
+            String id,
+            MultipartFile file,
+            String resultValue,
+            String notes,
+            boolean markCompleted,
+            AuthUser user
+    ) {
+        if (file == null || file.isEmpty()) {
+            throw new ApiException("Please choose a lab report file to upload");
+        }
+        if (file.getSize() > MAX_REPORT_BYTES) {
+            throw new ApiException("Report file exceeds maximum size of 5 MB");
+        }
+        Map<String, Object> order = getOrderById(id);
+        String sanitizedName = sanitizeFileName(file.getOriginalFilename());
+        String contentType = resolveValidatedContentType(sanitizedName, file);
+        byte[] bytes = readReportBytes(file);
+        validateMagicBytes(sanitizedName, bytes);
+
+        String now = HelperUtil.nowUtc();
+        String uploader = user != null ? user.name() : "Laboratory Staff";
+        jdbc.update("DELETE FROM lab_report_files WHERE order_id = ?", id);
+        jdbc.update("""
+                INSERT INTO lab_report_files (order_id, patient_id, file_name, content_type, file_size, file_data, uploaded_by, uploaded_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """, id, order.get(KEY_PATIENT_ID), sanitizedName, contentType, (long) bytes.length, bytes, uploader, now);
+
+        String finalResult = !HelperUtil.isBlank(resultValue) ? resultValue.trim() : HelperUtil.strOrNull(order, "result_value");
+        String finalNotes = !HelperUtil.isBlank(notes) ? notes.trim() : HelperUtil.strOrNull(order, KEY_NOTES);
+        String nextStatus = markCompleted ? STATUS_COMPLETED : HelperUtil.str(order, KEY_STATUS, "in_analysis");
+        String completedAt = markCompleted ? now : HelperUtil.strOrNull(order, "completed_at");
+
+        jdbc.update("""
+                UPDATE lab_orders
+                SET status = ?, result_value = ?, notes = ?, completed_at = ?,
+                    report_file_name = ?, report_content_type = ?, report_file_size = ?,
+                    report_uploaded_at = ?, report_uploaded_by = ?
+                WHERE id = ?
+                """, nextStatus, finalResult, finalNotes, completedAt,
+                sanitizedName, contentType, (long) bytes.length, now, uploader, id);
+
+        audit.log(user, "LAB_REPORT_UPLOADED", "lab",
+                "Report file '" + sanitizedName + "' uploaded for " + order.get("patient_name") + " (" + id + ")");
+
+        if (markCompleted) {
+            String summary = !HelperUtil.isBlank(finalResult) ? finalResult : "Uploaded report file: " + sanitizedName;
+            recordLabResult(order, summary, finalNotes, now);
+        }
+
+        return getOrderById(id);
+    }
+
+    public LabReportFile getReportFile(String id) {
+        List<LabReportFile> rows = jdbc.query(
+                "SELECT file_name, content_type, file_data FROM lab_report_files WHERE order_id = ?",
+                (rs, rowNum) -> new LabReportFile(rs.getString("file_name"), rs.getString("content_type"), rs.getBytes("file_data")),
+                id
+        );
+        if (rows.isEmpty()) {
+            throw new ApiException(404, "No uploaded report file found for lab order '" + id + "'");
+        }
+        return rows.get(0);
+    }
+
+    private void recordLabResult(Map<String, Object> order, String resultSummary, String finalNotes, String now) {
+        jdbc.update("""
+                INSERT INTO medical_records (id, patient_id, doctor_id, doctor_name, record_type, diagnosis, notes, created_at)
+                VALUES (?, ?, ?, ?, 'lab_result', ?, ?, ?)
+                """,
+                HelperUtil.generateId("REC"),
+                order.get(KEY_PATIENT_ID),
+                order.get(KEY_DOCTOR_ID),
+                order.get("doctor_name"),
+                "Diagnostic Lab Report: " + order.get("test_name"),
+                "Result: " + resultSummary + " (Reference: " + HelperUtil.str(order, KEY_NORMAL_RANGE, "Standard") + "). " + (finalNotes != null ? finalNotes : ""),
+                now
+        );
+    }
+
+    private String sanitizeFileName(String rawName) {
+        String normalized = rawName == null ? "lab-report.pdf" : rawName.replace('\\', '/');
+        int slash = normalized.lastIndexOf('/');
+        String base = slash >= 0 ? normalized.substring(slash + 1) : normalized;
+        String clean = base.replaceAll("[^A-Za-z0-9._-]", "_");
+        if (clean.isEmpty() || clean.startsWith(".")) {
+            clean = "lab-report" + clean;
+        }
+        return clean.length() > 100 ? clean.substring(clean.length() - 100) : clean;
+    }
+
+    private String resolveValidatedContentType(String sanitizedName, MultipartFile file) {
+        String lower = sanitizedName.toLowerCase(Locale.ROOT);
+        for (Map.Entry<String, String> entry : ALLOWED_REPORT_TYPES.entrySet()) {
+            if (lower.endsWith(entry.getKey())) {
+                return entry.getValue();
+            }
+        }
+        throw new ApiException("Unsupported report file type (" + file.getOriginalFilename() + "). Allowed: PDF, PNG, JPG, TXT");
+    }
+
+    private byte[] readReportBytes(MultipartFile file) {
+        try {
+            return file.getBytes();
+        } catch (IOException ex) {
+            throw new ApiException(400, "Failed to read uploaded report file");
+        }
+    }
+
+    private void validateMagicBytes(String sanitizedName, byte[] bytes) {
+        String lower = sanitizedName.toLowerCase(Locale.ROOT);
+        boolean valid;
+        if (lower.endsWith(".pdf")) {
+            valid = bytes.length >= 5 && bytes[0] == '%' && bytes[1] == 'P' && bytes[2] == 'D' && bytes[3] == 'F' && bytes[4] == '-';
+        } else if (lower.endsWith(".png")) {
+            valid = bytes.length >= 4 && (bytes[0] & 0xFF) == 0x89 && bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G';
+        } else if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+            valid = bytes.length >= 3 && (bytes[0] & 0xFF) == 0xFF && (bytes[1] & 0xFF) == 0xD8 && (bytes[2] & 0xFF) == 0xFF;
+        } else {
+            valid = containsNoNullByte(bytes);
+        }
+        if (!valid) {
+            throw new ApiException("Uploaded file contents do not match the declared file extension");
+        }
+    }
+
+    private boolean containsNoNullByte(byte[] bytes) {
+        for (byte b : bytes) {
+            if (b == 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public Map<String, Object> deleteOrder(String id, AuthUser user) {

@@ -435,8 +435,25 @@ public class DatabaseInitializer {
                   scheduled_date VARCHAR(32),
                   time_slot VARCHAR(64),
                   collection_type VARCHAR(64) DEFAULT 'walk_in',
+                  report_file_name VARCHAR(255),
+                  report_content_type VARCHAR(128),
+                  report_file_size BIGINT,
+                  report_uploaded_at VARCHAR(64),
+                  report_uploaded_by VARCHAR(255),
                   ordered_at VARCHAR(64),
                   completed_at VARCHAR(64)
+                )""");
+
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS lab_report_files (
+                  order_id VARCHAR(128) PRIMARY KEY,
+                  patient_id VARCHAR(128) NOT NULL,
+                  file_name VARCHAR(255) NOT NULL,
+                  content_type VARCHAR(128) NOT NULL,
+                  file_size BIGINT NOT NULL,
+                  file_data BYTEA NOT NULL,
+                  uploaded_by VARCHAR(255),
+                  uploaded_at VARCHAR(64)
                 )""");
 
         ensureLabOrderSlotColumns();
@@ -526,10 +543,26 @@ public class DatabaseInitializer {
         jdbc.execute("ALTER TABLE lab_orders ADD COLUMN IF NOT EXISTS scheduled_date VARCHAR(32)");
         jdbc.execute("ALTER TABLE lab_orders ADD COLUMN IF NOT EXISTS time_slot VARCHAR(64)");
         jdbc.execute("ALTER TABLE lab_orders ADD COLUMN IF NOT EXISTS collection_type VARCHAR(64) DEFAULT 'walk_in'");
+        jdbc.execute("ALTER TABLE lab_orders ADD COLUMN IF NOT EXISTS report_file_name VARCHAR(255)");
+        jdbc.execute("ALTER TABLE lab_orders ADD COLUMN IF NOT EXISTS report_content_type VARCHAR(128)");
+        jdbc.execute("ALTER TABLE lab_orders ADD COLUMN IF NOT EXISTS report_file_size BIGINT");
+        jdbc.execute("ALTER TABLE lab_orders ADD COLUMN IF NOT EXISTS report_uploaded_at VARCHAR(64)");
+        jdbc.execute("ALTER TABLE lab_orders ADD COLUMN IF NOT EXISTS report_uploaded_by VARCHAR(255)");
+    }
+
+    private void seedLabStaffAccount() {
+        Long count = jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE LOWER(email) = LOWER(?)", Long.class, "lab.tech@hospital.org");
+        if (count != null && count > 0) {
+            return;
+        }
+        String now = HelperUtil.nowUtc();
+        String labHash = ScryptUtil.hashPassword("LabStaff123!");
+        insert(SQL_INSERT_USER, "USR-LABSTAFF", "lab.tech@hospital.org", labHash, "Maya Lin, MLT (Lab Staff)", "lab_staff", "+1 (555) 100-0008", now, now);
     }
 
     private void seedInitialData() {
         seedDefaultPaymentMethods();
+        seedLabStaffAccount();
         Long userCount = jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class);
         if (userCount != null && userCount > 0) {
             return;

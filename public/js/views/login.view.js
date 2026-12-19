@@ -50,6 +50,9 @@ const LoginView = {
             <button type="button" class="auth-tab-pill ${this.currentTab === 'register' ? 'active' : ''}" onclick="LoginView.switchTab('register')">
               <span>✨ Sign Up</span>
             </button>
+            <button type="button" class="auth-tab-pill auth-tab-lab ${this.currentTab === 'labstaff' ? 'active' : ''}" onclick="LoginView.switchTab('labstaff')">
+              <span>🧪 Lab Staff</span>
+            </button>
           </div>
 
           <!-- Tab Content Containers -->
@@ -71,8 +74,14 @@ const LoginView = {
       return this.renderBiometricTab();
     } else if (this.currentTab === 'register') {
       return this.renderRegisterTab();
+    } else if (this.currentTab === 'labstaff') {
+      return this.renderLabStaffTab();
     }
     return '';
+  },
+
+  routeAfterLogin() {
+    App.navigate(api.user?.role === 'lab_staff' ? 'lab' : 'dashboard');
   },
 
   switchTab(tab) {
@@ -136,7 +145,7 @@ const LoginView = {
     try {
       await api.auth.login(email, password);
       showToast(`Welcome back, ${api.user.name}!`, 'success');
-      App.navigate('dashboard');
+      this.routeAfterLogin();
     } catch (err) {
       if (errorEl) {
         errorEl.textContent = err.message || 'Login failed';
@@ -360,7 +369,7 @@ const LoginView = {
         purpose: 'login'
       });
       showToast(`OTP verified! Welcome, ${api.user.name}`, 'success');
-      App.navigate('dashboard');
+      this.routeAfterLogin();
     } catch (err) {
       if (errorEl) {
         errorEl.textContent = err.message;
@@ -483,7 +492,7 @@ const LoginView = {
         }
 
         showToast(`Fingerprint authenticated! Welcome, ${api.user.name}`, 'success');
-        setTimeout(() => App.navigate('dashboard'), 600);
+        setTimeout(() => this.routeAfterLogin(), 600);
       } catch (err) {
         this.biometricState.status = 'error';
         this.biometricState.message = `✕ Biometric match failed: ${err.message}`;
@@ -521,6 +530,7 @@ const LoginView = {
             <select id="reg-role" class="form-select">
               <option value="patient">Patient (Inpatient / Outpatient)</option>
               <option value="staff">Clinical Staff / Nurse</option>
+              <option value="lab_staff">Laboratory Staff / Technician</option>
               <option value="doctor">Physician / Doctor</option>
               <option value="accountant">Billing & Finance</option>
             </select>
@@ -586,7 +596,7 @@ const LoginView = {
     try {
       await api.auth.register({ name, email, role, phone, password });
       showToast(`Account created successfully! Welcome, ${name}!`, 'success');
-      App.navigate('dashboard');
+      this.routeAfterLogin();
     } catch (err) {
       if (errorEl) {
         errorEl.textContent = err.message;
@@ -595,6 +605,75 @@ const LoginView = {
       if (btn) {
         btn.disabled = false;
         btn.innerText = 'Create Account & Sign In';
+      }
+    }
+  },
+
+  // --- TAB 5: Dedicated Laboratory Staff Login Portal ---
+  renderLabStaffTab() {
+    return `
+      <div class="lab-login-header-card">
+        <div style="font-size: 2rem; margin-bottom: 0.25rem;">🧪</div>
+        <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--slate-900);">Laboratory Staff Portal</h3>
+        <p style="font-size: 0.8rem; color: #0369a1; margin-top: 0.2rem;">
+          Dedicated sign-in for pathology technicians to upload patient blood & diagnostic reports
+        </p>
+      </div>
+
+      <form id="labstaff-login-form" onsubmit="LoginView.handleLabStaffSubmit(event)">
+        <div class="form-group">
+          <label class="form-label" for="labstaff-email">Lab Staff Email</label>
+          <input type="email" id="labstaff-email" class="form-input" placeholder="lab.tech@hospital.org" autocomplete="email" required value="">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="labstaff-password">Password</label>
+          <input type="password" id="labstaff-password" class="form-input" placeholder="Enter lab staff password" autocomplete="current-password" required value="">
+        </div>
+
+        <div id="labstaff-error" style="color: var(--rose); font-size: 0.8rem; font-weight: 600; margin-bottom: 1rem; display: none;"></div>
+
+        <button type="submit" id="labstaff-submit-btn" class="btn btn-primary" style="width: 100%; padding: 0.85rem; font-size: 0.95rem; margin-top: 0.5rem; border-radius: 12px;">
+          🧪 Sign In to Lab Portal
+        </button>
+
+        <div style="text-align: center; margin-top: 1rem; font-size: 0.78rem; color: #64748b;">
+          New lab technician?
+          <a href="javascript:void(0)" onclick="LoginView.switchTab('register')" style="color: var(--primary); font-weight: 700; text-decoration: none;">Register as Lab Staff</a>
+        </div>
+      </form>
+    `;
+  },
+
+  async handleLabStaffSubmit(event) {
+    if (event && event.preventDefault) event.preventDefault();
+    const email = document.getElementById('labstaff-email')?.value.trim();
+    const password = document.getElementById('labstaff-password')?.value;
+    const errorEl = document.getElementById('labstaff-error');
+    const submitBtn = document.getElementById('labstaff-submit-btn');
+
+    if (errorEl) errorEl.style.display = 'none';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerText = 'Signing into Lab Portal...';
+    }
+
+    try {
+      await api.auth.login(email, password);
+      if (!['lab_staff', 'admin', 'doctor', 'staff'].includes(api.user?.role)) {
+        api.clearSession();
+        throw new Error('This login section is restricted to Laboratory Staff. Please use the Password or OTP tab.');
+      }
+      showToast(`Lab Portal ready! Welcome, ${api.user.name}`, 'success');
+      App.navigate('lab');
+    } catch (err) {
+      if (errorEl) {
+        errorEl.textContent = err.message || 'Lab staff login failed';
+        errorEl.style.display = 'block';
+      }
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerText = '🧪 Sign In to Lab Portal';
       }
     }
   }

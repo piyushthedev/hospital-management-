@@ -21,7 +21,7 @@ public class PatientController {
     }
 
     @GetMapping
-    @RequireRole({"admin", "doctor", "staff", "accountant"})
+    @RequireRole({"admin", "doctor", "staff", "lab_staff", "accountant"})
     public Map<String, Object> getAll(@RequestParam Map<String, String> params) {
         return ApiResponseUtil.okList(patientService.getAll(params));
     }

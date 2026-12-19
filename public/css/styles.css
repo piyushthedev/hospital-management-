@@ -3117,6 +3117,91 @@ img, svg, video, canvas {
   }
 }
 
+/* Lab Staff Login Section & Report Upload Styles */
+.auth-tabs-nav {
+  flex-wrap: wrap;
+}
+
+.auth-tab-lab {
+  background: rgba(2, 132, 199, 0.08);
+  color: #0369a1;
+}
+
+.auth-tab-lab.active {
+  background: linear-gradient(135deg, #0369a1 0%, #0284c7 100%);
+  color: #ffffff;
+}
+
+@media (max-width: 480px) {
+  .auth-tab-lab {
+    grid-column: 1 / -1;
+  }
+}
+
+.lab-login-header-card {
+  text-align: center;
+  margin-bottom: 1.25rem;
+  background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+  border: 1px solid #bae6fd;
+  border-radius: 16px;
+  padding: 1rem;
+}
+
+.lab-staff-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+  border: 1px solid #bae6fd;
+  border-radius: var(--radius-lg);
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.25rem;
+}
+
+.lab-file-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: 0.35rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: 6px;
+  border: 1px solid #bae6fd;
+  background: #f0f9ff;
+  color: #0369a1;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+  font-family: inherit;
+}
+
+.lab-file-badge:hover {
+  background: #e0f2fe;
+}
+
+.lab-file-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  border-radius: var(--radius-sm);
+  padding: 0.75rem 1rem;
+}
+
+.lab-upload-zone {
+  background: #f8fafc;
+  border: 2px dashed #93c5fd;
+  border-radius: var(--radius-md);
+  padding: 0.85rem;
+}
+
 
 
 
