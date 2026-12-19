@@ -545,4 +545,34 @@ class HospitalApiCoverageTests {
                     .andExpect(status().isForbidden());
         }
     }
+
+    @Test
+    void patientOtpLoginByUniqueIdMobileAndEmail() throws Exception {
+        // Walk-in patient registered by doctor/nurse (no portal user yet)
+        Map<String, Object> walkIn = patientService.create(Map.of(
+                "first_name", "Aarav",
+                "last_name", "Mehta",
+                "date_of_birth", "1994-03-10",
+                "gender", "Male",
+                "phone", "+919876501234",
+                "email", "aarav.otp." + System.nanoTime() + "@example.com"
+        ), ADMIN);
+        String uniqueId = (String) walkIn.get("id");
+
+        // Request OTP using Unique Patient ID
+        Map<String, Object> sent = authService.sendOtp(Map.of("identifier", uniqueId, "purpose", "login"));
+        assertEquals(uniqueId, sent.get("patientId"));
+        String code = (String) sent.get("code");
+        assertNotNull(code);
+
+        // Verify OTP using Unique Patient ID -> auto-creates linked patient login
+        mockMvc.perform(post("/api/auth/otp/verify")
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identifier\":\"" + uniqueId + "\",\"code\":\"" + code + "\",\"purpose\":\"login\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isNotEmpty())
+                .andExpect(jsonPath("$.user.role").value("patient"))
+                .andExpect(jsonPath("$.user.name").value("Aarav Mehta"));
+    }
 }

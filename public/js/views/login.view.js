@@ -52,6 +52,7 @@ const LoginView = {
 
   renderTabContent() {
     if (this.currentTab === 'first_password') return this.renderFirstPasswordTab();
+    if (this.currentTab === 'patient_password') return this.renderPatientPasswordTab();
     if (this.currentTab === 'otp') return this.renderOtpTab();
     if (this.currentTab === 'biometric') return this.renderBiometricTab();
     if (this.currentTab === 'register') return this.renderRegisterTab();
@@ -81,7 +82,7 @@ const LoginView = {
     App.navigate(api.user?.role === 'lab_staff' ? 'lab' : 'dashboard');
   },
 
-  // --- Main Two-Option Sign In (Patient | Department) ---
+  // --- Main Two-Option Sign In (Patient = OTP default | Department = Password) ---
   renderPasswordTab() {
     const isDept = this.portalType === 'department';
     return `
@@ -94,8 +95,8 @@ const LoginView = {
         </button>
       </div>
 
-      <form id="login-form" onsubmit="LoginView.handleSubmit(event)">
-        ${isDept ? `
+      ${!isDept ? this.renderPatientOtpEntry() : `
+        <form id="login-form" onsubmit="LoginView.handleSubmit(event)">
           <div class="form-group">
             <label class="form-label" for="login-dept-role">Department</label>
             <select id="login-dept-role" class="form-select" onchange="LoginView.departmentRole = this.value">
@@ -104,11 +105,108 @@ const LoginView = {
               `).join('')}
             </select>
           </div>
-        ` : ''}
 
+          <div class="form-group">
+            <label class="form-label" for="login-email">Email</label>
+            <input type="email" id="login-email" class="form-input" placeholder="staff@hospital.org" autocomplete="email" required value="">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="login-password">Password</label>
+            <input type="password" id="login-password" class="form-input" placeholder="Enter password" autocomplete="current-password" required value="">
+          </div>
+
+          <div id="login-error" class="login-error-msg"></div>
+
+          <button type="submit" id="login-submit-btn" class="btn btn-primary login-submit-btn">
+            Department Sign In
+          </button>
+
+          <div class="login-alt-links">
+            <button type="button" class="login-text-link" onclick="LoginView.switchTab('otp')">OTP Login</button>
+            <span class="login-dot">·</span>
+            <button type="button" class="login-text-link" onclick="LoginView.switchTab('biometric')">Touch ID</button>
+          </div>
+          <div style="text-align: center; margin-top: 0.65rem; font-size: 0.74rem; color: #64748b;">
+            Department IDs & initial passwords are created by Admin only.
+          </div>
+        </form>
+      `}
+    `;
+  },
+
+  renderPatientOtpEntry() {
+    if (this.otpState.step === 'verify') {
+      const targets = [this.otpState.emailMask || this.otpState.email, this.otpState.phoneMask || this.otpState.phone].filter(Boolean);
+      const targetLabel = targets.join(' & ') || this.otpState.identifier;
+      return `
+        <p style="font-size: 0.8rem; color: #64748b; text-align: center; margin-bottom: 0.75rem;">
+          OTP sent to <strong>${this.escapeHtml(targetLabel)}</strong>
+        </p>
+
+        <div class="otp-dispatch-pill">
+          <div style="display: flex; justify-content: space-between; align-items: center; font-weight: 700;">
+            <span>${this.otpState.demoMode ? 'Demo OTP Active' : 'OTP Dispatched'}</span>
+            <span class="badge badge-success" style="font-size: 0.65rem;">Valid 5m</span>
+          </div>
+          ${this.renderOtpChannels()}
+          ${this.otpState.sentCode ? `
+            <div style="margin-top: 0.45rem;">
+              Code: <strong style="font-size: 1.1rem; letter-spacing: 0.15em; color: var(--primary);">${this.escapeHtml(this.otpState.sentCode)}</strong>
+            </div>
+          ` : ''}
+        </div>
+
+        <form onsubmit="LoginView.handleVerifyOtp(event)">
+          <div class="form-group">
+            <div class="otp-inputs-grid">
+              <input type="text" maxlength="6" inputmode="numeric" autocomplete="one-time-code" id="otp-full-code" class="form-input otp-full-code-input" value="${this.escapeHtml(this.otpState.sentCode)}" placeholder="6-digit OTP" required>
+            </div>
+          </div>
+
+          <div id="otp-verify-error" class="login-error-msg"></div>
+
+          <button type="submit" id="otp-verify-btn" class="btn btn-primary login-submit-btn">Verify OTP & Sign In</button>
+
+          <div class="otp-actions-row" style="margin-top: 0.9rem;">
+            <button type="button" class="login-text-link" onclick="LoginView.resetOtpStep()">← Change ID / Phone / Email</button>
+            <button type="button" class="login-text-link is-primary" onclick="LoginView.resendOtp()">Resend OTP</button>
+          </div>
+        </form>
+      `;
+    }
+
+    return `
+      <form onsubmit="LoginView.handleRequestOtp(event)">
+        <div class="form-group">
+          <label class="form-label" for="otp-identifier">Mobile No., Email ID, or Unique Patient ID</label>
+          <input type="text" id="otp-identifier" class="form-input" value="${this.escapeHtml(this.otpState.identifier)}" placeholder="e.g. 9876543210, email@example.com, PAT-1001" required>
+        </div>
+
+        <div id="otp-req-error" class="login-error-msg"></div>
+
+        <button type="submit" id="otp-send-btn" class="btn btn-primary login-submit-btn">
+          Send OTP
+        </button>
+
+        <div class="login-alt-links">
+          <button type="button" class="login-text-link" onclick="LoginView.switchTab('patient_password')">Use Password</button>
+          <span class="login-dot">·</span>
+          <button type="button" class="login-text-link" onclick="LoginView.switchTab('biometric')">Touch ID</button>
+          <span class="login-dot">·</span>
+          <button type="button" class="login-text-link is-primary" onclick="LoginView.switchTab('register')">Create Account</button>
+        </div>
+      </form>
+    `;
+  },
+
+  renderPatientPasswordTab() {
+    return `
+      <form id="login-form" onsubmit="LoginView.handleSubmit(event)">
+        <div class="login-sub-heading">Patient Password Login</div>
         <div class="form-group">
           <label class="form-label" for="login-email">Email</label>
-          <input type="email" id="login-email" class="form-input" placeholder="${isDept ? 'staff@hospital.org' : 'you@example.com'}" autocomplete="email" required value="">
+          <input type="email" id="login-email" class="form-input" placeholder="you@example.com" autocomplete="email" required value="">
         </div>
 
         <div class="form-group">
@@ -118,24 +216,11 @@ const LoginView = {
 
         <div id="login-error" class="login-error-msg"></div>
 
-        <button type="submit" id="login-submit-btn" class="btn btn-primary login-submit-btn">
-          ${isDept ? 'Department Sign In' : 'Patient Sign In'}
-        </button>
+        <button type="submit" id="login-submit-btn" class="btn btn-primary login-submit-btn">Patient Sign In</button>
 
         <div class="login-alt-links">
-          <button type="button" class="login-text-link" onclick="LoginView.switchTab('otp')">OTP Login</button>
-          <span class="login-dot">·</span>
-          <button type="button" class="login-text-link" onclick="LoginView.switchTab('biometric')">Touch ID</button>
-          ${!isDept ? `
-            <span class="login-dot">·</span>
-            <button type="button" class="login-text-link is-primary" onclick="LoginView.switchTab('register')">Create Account</button>
-          ` : ''}
+          <button type="button" class="login-text-link" onclick="LoginView.switchTab('password')">← Back to OTP Login</button>
         </div>
-        ${isDept ? `
-          <div style="text-align: center; margin-top: 0.65rem; font-size: 0.74rem; color: #64748b;">
-            Department IDs & initial passwords are created by Admin only.
-          </div>
-        ` : ''}
       </form>
     `;
   },
@@ -325,8 +410,8 @@ const LoginView = {
         <form onsubmit="LoginView.handleRequestOtp(event)">
           <div class="login-sub-heading">OTP Login</div>
           <div class="form-group">
-            <label class="form-label" for="otp-identifier">Mobile Number or Email</label>
-            <input type="text" id="otp-identifier" class="form-input" value="${this.escapeHtml(this.otpState.identifier)}" placeholder="Enter phone or email" required>
+            <label class="form-label" for="otp-identifier">Mobile Number, Email ID, or Unique Patient ID</label>
+            <input type="text" id="otp-identifier" class="form-input" value="${this.escapeHtml(this.otpState.identifier)}" placeholder="e.g. 9876543210, email@example.com, PAT-1001" required>
           </div>
 
           <div class="form-group">
@@ -403,6 +488,10 @@ const LoginView = {
 
     try {
       const payload = this.buildOtpRequestPayload(primary, secondary);
+      if (/^PAT-[A-Z0-9-]+$/i.test(primary)) {
+        payload.identifier = primary.trim();
+        delete payload.phone;
+      }
       const res = await api.auth.sendOtp(payload, 'login');
       this.otpState.identifier = primary;
       this.otpState.secondary = secondary;
@@ -415,9 +504,9 @@ const LoginView = {
       this.otpState.sentCode = res.code || '';
       this.otpState.step = 'verify';
 
-      const targetSummary = [res.email, res.phone].filter(Boolean).join(' & ') || primary;
+      const targetSummary = [res.patientName ? `${res.patientName} (${res.patientId})` : '', res.email, res.phone].filter(Boolean).join(' • ') || primary;
       showToast(res.code ? `Demo OTP for ${targetSummary}: ${res.code}` : `OTP sent to ${targetSummary}`, 'success');
-      this.switchTab('otp');
+      this.switchTab(this.portalType === 'patient' && this.currentTab === 'password' ? 'password' : 'otp');
     } catch (err) {
       if (errorEl) {
         errorEl.textContent = err.message;
@@ -450,6 +539,11 @@ const LoginView = {
         code,
         purpose: 'login'
       });
+      if (this.portalType === 'patient' && api.user?.role !== 'patient') {
+        const actualLabel = this.getRoleLabel(api.user?.role);
+        api.clearSession();
+        throw new Error(`This account belongs to "${actualLabel}". Switch to the Department tab to sign in.`);
+      }
       showToast(`Welcome, ${api.user.name}!`, 'success');
       this.routeAfterLogin();
     } catch (err) {
@@ -466,7 +560,7 @@ const LoginView = {
 
   resetOtpStep() {
     this.otpState.step = 'request';
-    this.switchTab('otp');
+    this.switchTab(this.portalType === 'patient' && this.currentTab === 'password' ? 'password' : 'otp');
   },
 
   resendOtp() {
