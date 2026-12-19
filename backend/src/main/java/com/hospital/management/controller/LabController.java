@@ -41,14 +41,22 @@ public class LabController {
     }
 
     @GetMapping("/orders/{id}")
-    public Map<String, Object> getOrderById(@PathVariable String id) {
-        return ApiResponseUtil.ok(labService.getOrderById(id));
+    public Map<String, Object> getOrderById(HttpServletRequest req, @PathVariable String id) {
+        Map<String, Object> order = labService.getOrderById(id);
+        ApiResponseUtil.assertPatientOwnsRecord(jdbc, AuthUser.fromRequest(req),
+                order.get(ApiResponseUtil.KEY_PATIENT_ID), "Access denied to another patient's lab report");
+        return ApiResponseUtil.ok(order);
     }
 
     @PostMapping("/orders")
-    @RequireRole({"admin", "doctor", "staff"})
     public ResponseEntity<Map<String, Object>> createOrder(HttpServletRequest req, @RequestBody Map<String, Object> body) {
-        return ResponseEntity.status(201).body(ApiResponseUtil.ok(labService.createOrder(body, AuthUser.fromRequest(req))));
+        AuthUser user = AuthUser.fromRequest(req);
+        Map<String, Object> payload = ApiResponseUtil.scopeBodyToPatient(jdbc, user, body);
+        if (ApiResponseUtil.ROLE_PATIENT.equals(user.role())) {
+            ApiResponseUtil.assertPatientOwnsRecord(jdbc, user,
+                    payload.get(ApiResponseUtil.KEY_PATIENT_ID), "Patient profile not linked for lab booking");
+        }
+        return ResponseEntity.status(201).body(ApiResponseUtil.ok("Lab test slot booked successfully", labService.createOrder(payload, user)));
     }
 
     @PutMapping("/orders/{id}/status")

@@ -97,7 +97,7 @@ public class DatabaseInitializer {
     private static final String SQL_INSERT_LAB_TEST =
             "INSERT INTO lab_tests (id, name, code, category, price, normal_range, sample_type, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
     private static final String SQL_INSERT_LAB_ORDER =
-            "INSERT INTO lab_orders (id, patient_id, patient_name, doctor_id, doctor_name, test_id, test_name, status, result_value, normal_range, notes, ordered_at, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            "INSERT INTO lab_orders (id, patient_id, patient_name, doctor_id, doctor_name, test_id, test_name, status, result_value, normal_range, notes, scheduled_date, time_slot, collection_type, ordered_at, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
     private static final String SQL_INSERT_MEDICINE =
             "INSERT INTO medicines (id, name, generic_name, category, dosage_form, unit_price, stock_quantity, reorder_level, expiry_date, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
     private static final String SQL_INSERT_PRESCRIPTION =
@@ -432,9 +432,14 @@ public class DatabaseInitializer {
                   result_value TEXT,
                   normal_range TEXT,
                   notes TEXT,
+                  scheduled_date VARCHAR(32),
+                  time_slot VARCHAR(64),
+                  collection_type VARCHAR(64) DEFAULT 'walk_in',
                   ordered_at VARCHAR(64),
                   completed_at VARCHAR(64)
                 )""");
+
+        ensureLabOrderSlotColumns();
 
         jdbc.execute("""
                 CREATE TABLE IF NOT EXISTS medicines (
@@ -515,6 +520,12 @@ public class DatabaseInitializer {
                   status VARCHAR(32) DEFAULT 'active',
                   created_at VARCHAR(64)
                 )""");
+    }
+
+    private void ensureLabOrderSlotColumns() {
+        jdbc.execute("ALTER TABLE lab_orders ADD COLUMN IF NOT EXISTS scheduled_date VARCHAR(32)");
+        jdbc.execute("ALTER TABLE lab_orders ADD COLUMN IF NOT EXISTS time_slot VARCHAR(64)");
+        jdbc.execute("ALTER TABLE lab_orders ADD COLUMN IF NOT EXISTS collection_type VARCHAR(64) DEFAULT 'walk_in'");
     }
 
     private void seedInitialData() {
@@ -617,9 +628,9 @@ public class DatabaseInitializer {
         insert(SQL_INSERT_LAB_TEST, "LAB-CMP", "Comprehensive Metabolic Panel (CMP)", "CMP", "Biochemistry", 75.0, "Glucose: 70-99 mg/dL, BUN: 7-20 mg/dL, Cr: 0.6-1.2 mg/dL", "Serum", now);
         insert(SQL_INSERT_LAB_TEST, "LAB-ECG", "12-Lead Diagnostic Electrocardiogram", "ECG-12", DEPT_CARDIO, 120.0, "Normal Sinus Rhythm (60-100 bpm)", "Imaging", now);
 
-        insert(SQL_INSERT_LAB_ORDER, "LBO-101", PAT_1001, NAME_ELEANOR, DOC_CHEN, NAME_DR_CHEN, "LAB-LIPID", "Comprehensive Lipid Panel", "completed", "Total Chol: 215 mg/dL (Borderline High), HDL: 42 mg/dL, LDL: 135 mg/dL", "Total Chol < 200, LDL < 100", "Elevated LDL noted. Dietary modification recommended.", now, today);
-        insert(SQL_INSERT_LAB_ORDER, "LBO-102", PAT_1002, NAME_ROBERT, DOC_MARCUS, NAME_DR_MARCUS, "LAB-HBA1C", "Hemoglobin A1c Glycated Panel", "completed", "HbA1c: 7.8% (Elevated)", "< 5.7%", "Consistent with Type 2 Diabetes; continue oral hypoglycemics.", now, today);
-        insert(SQL_INSERT_LAB_ORDER, "LBO-103", PAT_1003, NAME_SOPHIA, DOC_MARCUS, NAME_DR_MARCUS, "LAB-CMP", "Comprehensive Metabolic Panel (CMP)", "ordered", null, "Glucose: 70-99 mg/dL", "Routine baseline workup before initiating therapy", now, null);
+        insert(SQL_INSERT_LAB_ORDER, "LBO-101", PAT_1001, NAME_ELEANOR, DOC_CHEN, NAME_DR_CHEN, "LAB-LIPID", "Comprehensive Lipid Panel", "completed", "Total Chol: 215 mg/dL (Borderline High), HDL: 42 mg/dL, LDL: 135 mg/dL", "Total Chol < 200, LDL < 100", "Elevated LDL noted. Dietary modification recommended.", today, "08:00 AM - 09:00 AM", "walk_in", now, today);
+        insert(SQL_INSERT_LAB_ORDER, "LBO-102", PAT_1002, NAME_ROBERT, DOC_MARCUS, NAME_DR_MARCUS, "LAB-HBA1C", "Hemoglobin A1c Glycated Panel", "completed", "HbA1c: 7.8% (Elevated)", "< 5.7%", "Consistent with Type 2 Diabetes; continue oral hypoglycemics.", today, "09:00 AM - 10:00 AM", "home_collection", now, today);
+        insert(SQL_INSERT_LAB_ORDER, "LBO-103", PAT_1003, NAME_SOPHIA, DOC_MARCUS, NAME_DR_MARCUS, "LAB-CMP", "Comprehensive Metabolic Panel (CMP)", "ordered", null, "Glucose: 70-99 mg/dL", "Routine baseline workup before initiating therapy", today, "10:00 AM - 11:00 AM", "walk_in", now, null);
 
         insert(SQL_INSERT_MEDICINE, "MED-ATOR", "Lipitor 20mg", "Atorvastatin Calcium", "Cardiovascular", FORM_TABLET, 1.25, 450, 50, "2028-05-30", STATUS_IN_STOCK, now);
         insert(SQL_INSERT_MEDICINE, "MED-METF", "Glucophage 500mg", "Metformin Hydrochloride", "Endocrine", FORM_TABLET, 0.85, 620, 60, "2027-12-15", STATUS_IN_STOCK, now);

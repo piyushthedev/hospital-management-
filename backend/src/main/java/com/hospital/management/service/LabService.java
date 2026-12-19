@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -15,13 +16,19 @@ public class LabService {
 
     private static final String STATUS_COMPLETED = "completed";
     private static final Set<String> VALID_STATUSES = Set.of("ordered", "sample_collected", "in_analysis", STATUS_COMPLETED, "cancelled");
+    private static final String COLLECTION_WALK_IN = "walk_in";
+    private static final Set<String> VALID_COLLECTION_TYPES = Set.of(COLLECTION_WALK_IN, "home_collection");
     private static final String KEY_NORMAL_RANGE = "normal_range";
     private static final String KEY_PATIENT_ID = "patient_id";
     private static final String KEY_DOCTOR_ID = "doctor_id";
     private static final String KEY_STATUS = "status";
     private static final String KEY_NOTES = "notes";
+    private static final String KEY_SCHEDULED_DATE = "scheduled_date";
+    private static final String KEY_TIME_SLOT = "time_slot";
+    private static final String KEY_COLLECTION_TYPE = "collection_type";
     private static final String LAB_ORDER_PREFIX = "Lab order ";
     private static final String NOT_FOUND_SUFFIX = "' not found";
+    private static final String DATE_PATTERN = "\\d{4}-\\d{2}-\\d{2}";
 
     private final JdbcTemplate jdbc;
     private final AuditService audit;
@@ -77,6 +84,7 @@ public class LabService {
         HelperUtil.addEq(sql, params, KEY_PATIENT_ID, filters.get(KEY_PATIENT_ID));
         HelperUtil.addEq(sql, params, KEY_DOCTOR_ID, filters.get(KEY_DOCTOR_ID));
         HelperUtil.addEq(sql, params, KEY_STATUS, filters.get(KEY_STATUS));
+        HelperUtil.addEq(sql, params, KEY_SCHEDULED_DATE, filters.get(KEY_SCHEDULED_DATE));
         HelperUtil.addSearch(sql, params, filters.get("search"), "patient_name", "test_name", "id");
 
         sql.append(" ORDER BY ordered_at DESC");
@@ -104,17 +112,61 @@ public class LabService {
         if (tests.isEmpty()) throw new ApiException(404, "Diagnostic test '" + testId + NOT_FOUND_SUFFIX);
         Map<String, Object> test = tests.get(0);
 
-        String[] docInfo = lookup.resolveDoctor(user, HelperUtil.strOrNull(data, KEY_DOCTOR_ID), null);
+        String scheduledDate = validateScheduledDate(HelperUtil.strOrNull(data, KEY_SCHEDULED_DATE));
+        String timeSlot = HelperUtil.strOrNull(data, KEY_TIME_SLOT);
+        String collectionType = resolveCollectionType(HelperUtil.strOrNull(data, KEY_COLLECTION_TYPE));
+        boolean isPatientSelfBook = user != null && "patient".equals(user.role());
+        String[] docInfo = resolveOrderingDoctor(user, data, isPatientSelfBook);
 
         String orderId = HelperUtil.generateId("LBO");
         jdbc.update("""
-                INSERT INTO lab_orders (id, patient_id, patient_name, doctor_id, doctor_name, test_id, test_name, status, normal_range, notes, ordered_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'ordered', ?, ?, ?)
+                INSERT INTO lab_orders (id, patient_id, patient_name, doctor_id, doctor_name, test_id, test_name, status, normal_range, notes, scheduled_date, time_slot, collection_type, ordered_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'ordered', ?, ?, ?, ?, ?, ?)
                 """, orderId, patient.get("id"), patient.get("name"), docInfo[0], docInfo[1], test.get("id"), test.get("name"),
-                test.get(KEY_NORMAL_RANGE), HelperUtil.str(data, KEY_NOTES, ""), HelperUtil.nowUtc());
+                test.get(KEY_NORMAL_RANGE), HelperUtil.str(data, KEY_NOTES, ""),
+                scheduledDate, timeSlot, collectionType, HelperUtil.nowUtc());
 
-        audit.log(user, "LAB_ORDER_PLACED", "lab", "Diagnostic test " + test.get("name") + " ordered for " + patient.get("name"));
+        String slotSuffix = buildSlotAuditSuffix(scheduledDate, timeSlot);
+        audit.log(user, "LAB_ORDER_PLACED", "lab", "Diagnostic test " + test.get("name") + " booked for " + patient.get("name") + slotSuffix);
         return getOrderById(orderId);
+    }
+
+    private String[] resolveOrderingDoctor(AuthUser user, Map<String, Object> data, boolean isPatientSelfBook) {
+        String requestedDoctor = HelperUtil.strOrNull(data, KEY_DOCTOR_ID);
+        if (isPatientSelfBook && HelperUtil.isBlank(requestedDoctor)) {
+            return new String[]{null, "Self-Requested (Patient)"};
+        }
+        return lookup.resolveDoctor(user, requestedDoctor, null);
+    }
+
+    private String validateScheduledDate(String rawDate) {
+        if (HelperUtil.isBlank(rawDate)) {
+            return null;
+        }
+        String trimmed = rawDate.trim();
+        if (!trimmed.matches(DATE_PATTERN)) {
+            throw new ApiException("Invalid scheduled_date format. Use YYYY-MM-DD");
+        }
+        return trimmed;
+    }
+
+    private String resolveCollectionType(String rawType) {
+        if (HelperUtil.isBlank(rawType)) {
+            return COLLECTION_WALK_IN;
+        }
+        String normalized = rawType.trim().toLowerCase(Locale.ROOT);
+        if (!VALID_COLLECTION_TYPES.contains(normalized)) {
+            throw new ApiException("Invalid collection_type. Must be 'walk_in' or 'home_collection'");
+        }
+        return normalized;
+    }
+
+    private String buildSlotAuditSuffix(String scheduledDate, String timeSlot) {
+        if (HelperUtil.isBlank(scheduledDate) && HelperUtil.isBlank(timeSlot)) {
+            return "";
+        }
+        return " (slot: " + (scheduledDate != null ? scheduledDate : "unscheduled")
+                + (timeSlot != null ? " " + timeSlot : "") + ")";
     }
 
     public Map<String, Object> updateOrderStatus(String id, String status, Map<String, Object> data, AuthUser user) {

@@ -217,6 +217,18 @@ class HospitalApiCoverageTests {
         mockMvc.perform(get("/api/lab/tests").header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
         mockMvc.perform(get("/api/lab/orders").header("Authorization", "Bearer " + patientToken)).andExpect(status().isOk());
         mockMvc.perform(get("/api/lab/orders/LBO-101").header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/lab/orders/LBO-101").header("Authorization", "Bearer " + patientToken)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/lab/orders/LBO-102").header("Authorization", "Bearer " + patientToken)).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/lab/orders")
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .header("Authorization", "Bearer " + patientToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"patient_id\":\"PAT-1002\",\"test_id\":\"LAB-CBC\",\"scheduled_date\":\"2026-12-25\",\"time_slot\":\"07:00 AM - 08:00 AM (Fasting)\",\"collection_type\":\"home_collection\",\"notes\":\"Fasting blood panel\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.patient_id").value("PAT-1001"))
+                .andExpect(jsonPath("$.data.scheduled_date").value("2026-12-25"))
+                .andExpect(jsonPath("$.data.time_slot").value("07:00 AM - 08:00 AM (Fasting)"))
+                .andExpect(jsonPath("$.data.collection_type").value("home_collection"));
         mockMvc.perform(get("/api/pharmacy/metrics").header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
         mockMvc.perform(get("/api/pharmacy/medicines?search=Lipitor").header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
         mockMvc.perform(get("/api/pharmacy/medicines/MED-ATOR").header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
