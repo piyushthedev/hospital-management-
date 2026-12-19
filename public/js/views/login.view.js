@@ -1,19 +1,18 @@
 /**
- * Authentication & Login View - Clean, Minimal Design
- * Supports: Role-based Password Sign In, OTP Verification, Touch ID, and Account Registration
+ * Authentication & Login View - Clean Two-Option Design (Patient | Department)
  */
-const LOGIN_ROLES = [
+const DEPARTMENT_ROLES = [
   { role: 'admin', label: 'Admin' },
   { role: 'doctor', label: 'Doctor' },
-  { role: 'patient', label: 'Patient' },
-  { role: 'accountant', label: 'Accountant' },
   { role: 'staff', label: 'Staff / Nurse' },
-  { role: 'lab_staff', label: 'Lab Staff' }
+  { role: 'lab_staff', label: 'Lab Staff' },
+  { role: 'accountant', label: 'Accountant' }
 ];
 
 const LoginView = {
   currentTab: 'password', // 'password' | 'otp' | 'biometric' | 'register'
-  selectedRole: 'patient',
+  portalType: 'patient', // 'patient' | 'department'
+  departmentRole: 'doctor',
   otpState: {
     identifier: '',
     secondary: '',
@@ -63,30 +62,51 @@ const LoginView = {
     if (container) container.innerHTML = this.renderTabContent();
   },
 
+  selectPortal(type) {
+    this.portalType = type === 'department' ? 'department' : 'patient';
+    const container = document.getElementById('auth-tab-content');
+    if (container && this.currentTab === 'password') {
+      container.innerHTML = this.renderPasswordTab();
+    }
+  },
+
   getRoleLabel(role) {
-    return (LOGIN_ROLES.find(r => r.role === role) || LOGIN_ROLES[0]).label;
+    if (role === 'patient') return 'Patient';
+    return (DEPARTMENT_ROLES.find(r => r.role === role) || { label: role || 'User' }).label;
   },
 
   routeAfterLogin() {
     App.navigate(api.user?.role === 'lab_staff' ? 'lab' : 'dashboard');
   },
 
-  // --- Main Simple Password Sign In ---
+  // --- Main Two-Option Sign In (Patient | Department) ---
   renderPasswordTab() {
+    const isDept = this.portalType === 'department';
     return `
+      <div class="login-two-toggle" role="tablist" aria-label="Sign in portal">
+        <button type="button" class="login-toggle-btn ${!isDept ? 'active' : ''}" role="tab" aria-selected="${!isDept}" onclick="LoginView.selectPortal('patient')">
+          Patient
+        </button>
+        <button type="button" class="login-toggle-btn ${isDept ? 'active' : ''}" role="tab" aria-selected="${isDept}" onclick="LoginView.selectPortal('department')">
+          Department
+        </button>
+      </div>
+
       <form id="login-form" onsubmit="LoginView.handleSubmit(event)">
-        <div class="form-group">
-          <label class="form-label" for="login-role">Sign in as</label>
-          <select id="login-role" class="form-select" onchange="LoginView.selectedRole = this.value">
-            ${LOGIN_ROLES.map(r => `
-              <option value="${r.role}" ${this.selectedRole === r.role ? 'selected' : ''}>${r.label}</option>
-            `).join('')}
-          </select>
-        </div>
+        ${isDept ? `
+          <div class="form-group">
+            <label class="form-label" for="login-dept-role">Department</label>
+            <select id="login-dept-role" class="form-select" onchange="LoginView.departmentRole = this.value">
+              ${DEPARTMENT_ROLES.map(r => `
+                <option value="${r.role}" ${this.departmentRole === r.role ? 'selected' : ''}>${r.label}</option>
+              `).join('')}
+            </select>
+          </div>
+        ` : ''}
 
         <div class="form-group">
           <label class="form-label" for="login-email">Email</label>
-          <input type="email" id="login-email" class="form-input" placeholder="you@hospital.org" autocomplete="email" required value="">
+          <input type="email" id="login-email" class="form-input" placeholder="${isDept ? 'staff@hospital.org' : 'you@example.com'}" autocomplete="email" required value="">
         </div>
 
         <div class="form-group">
@@ -97,7 +117,7 @@ const LoginView = {
         <div id="login-error" class="login-error-msg"></div>
 
         <button type="submit" id="login-submit-btn" class="btn btn-primary login-submit-btn">
-          Sign In
+          ${isDept ? 'Department Sign In' : 'Patient Sign In'}
         </button>
 
         <div class="login-alt-links">
@@ -113,14 +133,17 @@ const LoginView = {
 
   async handleSubmit(event) {
     if (event && event.preventDefault) event.preventDefault();
-    const roleSelect = document.getElementById('login-role');
-    if (roleSelect) this.selectedRole = roleSelect.value;
+    const isDept = this.portalType === 'department';
+    const roleSelect = document.getElementById('login-dept-role');
+    if (isDept && roleSelect) this.departmentRole = roleSelect.value;
+
+    const expectedRole = isDept ? this.departmentRole : 'patient';
+    const expectedLabel = this.getRoleLabel(expectedRole);
 
     const email = document.getElementById('login-email')?.value.trim();
     const password = document.getElementById('login-password')?.value;
     const errorEl = document.getElementById('login-error');
     const submitBtn = document.getElementById('login-submit-btn');
-    const expectedLabel = this.getRoleLabel(this.selectedRole);
 
     if (errorEl) errorEl.style.display = 'none';
     if (submitBtn) {
@@ -130,10 +153,16 @@ const LoginView = {
 
     try {
       await api.auth.login(email, password);
-      if (api.user?.role !== this.selectedRole) {
-        const actualRole = this.getRoleLabel(api.user?.role);
+      if (api.user?.role !== expectedRole) {
+        const actualLabel = this.getRoleLabel(api.user?.role);
         api.clearSession();
-        throw new Error(`Account is "${actualRole}", not "${expectedLabel}". Change "Sign in as" and try again.`);
+        if (!isDept) {
+          throw new Error(`This account belongs to "${actualLabel}". Switch to the Department tab to sign in.`);
+        }
+        if (api.user?.role === 'patient') {
+          throw new Error('This is a Patient account. Switch to the Patient tab to sign in.');
+        }
+        throw new Error(`Account is "${actualLabel}", not "${expectedLabel}". Choose the matching Department option.`);
       }
       showToast(`Welcome back, ${api.user.name}!`, 'success');
       this.routeAfterLogin();
@@ -144,7 +173,7 @@ const LoginView = {
       }
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.innerText = 'Sign In';
+        submitBtn.innerText = isDept ? 'Department Sign In' : 'Patient Sign In';
       }
     }
   },
@@ -447,6 +476,7 @@ const LoginView = {
 
   // --- Create Account ---
   renderRegisterTab() {
+    const defaultDept = this.portalType === 'department';
     return `
       <form onsubmit="LoginView.handleRegister(event)">
         <div class="login-sub-heading">Create Account</div>
@@ -462,10 +492,10 @@ const LoginView = {
 
         <div class="form-grid" style="margin-bottom: 1rem;">
           <div class="form-group">
-            <label class="form-label" for="reg-role">Role</label>
+            <label class="form-label" for="reg-role">Account Type</label>
             <select id="reg-role" class="form-select">
-              <option value="patient">Patient</option>
-              <option value="doctor">Doctor</option>
+              <option value="patient" ${!defaultDept ? 'selected' : ''}>Patient</option>
+              <option value="doctor" ${defaultDept ? 'selected' : ''}>Doctor</option>
               <option value="staff">Staff / Nurse</option>
               <option value="lab_staff">Lab Staff</option>
               <option value="accountant">Accountant</option>
