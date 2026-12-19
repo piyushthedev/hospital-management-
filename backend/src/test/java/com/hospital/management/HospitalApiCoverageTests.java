@@ -535,5 +535,14 @@ class HospitalApiCoverageTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.temp_password").isNotEmpty())
                 .andExpect(jsonPath("$.user.must_change_password").value(1));
+
+        // Public self-registration must block all department/admin roles (admin-only creation)
+        for (String blockedRole : List.of("admin", "doctor", "staff", "lab_staff", "accountant")) {
+            mockMvc.perform(post("/api/auth/register")
+                            .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\":\"self." + blockedRole + "." + System.nanoTime() + "@hospital.org\",\"password\":\"Pass123!\",\"name\":\"Blocked User\",\"role\":\"" + blockedRole + "\"}"))
+                    .andExpect(status().isForbidden());
+        }
     }
 }

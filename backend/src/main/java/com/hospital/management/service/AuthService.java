@@ -94,6 +94,9 @@ public class AuthService {
         if (!ALLOWED_ROLES.contains(role)) {
             throw new ApiException("Invalid role: " + role);
         }
+        if (!ROLE_PATIENT.equals(role)) {
+            throw new ApiException(403, "Only hospital administrators can create department accounts. Public sign-up is for patients only.");
+        }
 
         List<Map<String, Object>> existing = jdbc.queryForList("SELECT id FROM users WHERE LOWER(email) = LOWER(?)", email);
         if (!existing.isEmpty()) {

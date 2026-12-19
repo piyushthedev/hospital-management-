@@ -126,9 +126,16 @@ const LoginView = {
           <button type="button" class="login-text-link" onclick="LoginView.switchTab('otp')">OTP Login</button>
           <span class="login-dot">·</span>
           <button type="button" class="login-text-link" onclick="LoginView.switchTab('biometric')">Touch ID</button>
-          <span class="login-dot">·</span>
-          <button type="button" class="login-text-link is-primary" onclick="LoginView.switchTab('register')">Create Account</button>
+          ${!isDept ? `
+            <span class="login-dot">·</span>
+            <button type="button" class="login-text-link is-primary" onclick="LoginView.switchTab('register')">Create Account</button>
+          ` : ''}
         </div>
+        ${isDept ? `
+          <div style="text-align: center; margin-top: 0.65rem; font-size: 0.74rem; color: #64748b;">
+            Department IDs & initial passwords are created by Admin only.
+          </div>
+        ` : ''}
       </form>
     `;
   },
@@ -556,12 +563,14 @@ const LoginView = {
     }, 700);
   },
 
-  // --- Create Account ---
+  // --- Create Patient Account (Department accounts are Admin-only) ---
   renderRegisterTab() {
-    const defaultDept = this.portalType === 'department';
     return `
       <form onsubmit="LoginView.handleRegister(event)">
-        <div class="login-sub-heading">Create Account</div>
+        <div class="login-sub-heading">Create Patient Account</div>
+        <p style="font-size: 0.76rem; color: #64748b; text-align: center; margin: -0.5rem 0 0.9rem;">
+          Department user IDs and passwords are issued by Admin only.
+        </p>
         <div class="form-group">
           <label class="form-label" for="reg-name">Full Name</label>
           <input type="text" id="reg-name" class="form-input" placeholder="Full name" autocomplete="name" required>
@@ -569,24 +578,12 @@ const LoginView = {
 
         <div class="form-group">
           <label class="form-label" for="reg-email">Email</label>
-          <input type="email" id="reg-email" class="form-input" placeholder="you@hospital.org" autocomplete="email" required>
+          <input type="email" id="reg-email" class="form-input" placeholder="you@example.com" autocomplete="email" required>
         </div>
 
-        <div class="form-grid" style="margin-bottom: 1rem;">
-          <div class="form-group">
-            <label class="form-label" for="reg-role">Account Type</label>
-            <select id="reg-role" class="form-select">
-              <option value="patient" ${!defaultDept ? 'selected' : ''}>Patient</option>
-              <option value="doctor" ${defaultDept ? 'selected' : ''}>Doctor</option>
-              <option value="staff">Staff / Nurse</option>
-              <option value="lab_staff">Lab Staff</option>
-              <option value="accountant">Accountant</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="reg-phone">Phone</label>
-            <input type="tel" id="reg-phone" class="form-input" placeholder="+91 98765 43210" inputmode="tel" autocomplete="tel" required>
-          </div>
+        <div class="form-group">
+          <label class="form-label" for="reg-phone">Phone</label>
+          <input type="tel" id="reg-phone" class="form-input" placeholder="+91 98765 43210" inputmode="tel" autocomplete="tel" required>
         </div>
 
         <div class="form-grid" style="margin-bottom: 1rem;">
@@ -602,7 +599,7 @@ const LoginView = {
 
         <div id="reg-error" class="login-error-msg"></div>
 
-        <button type="submit" id="reg-submit-btn" class="btn btn-primary login-submit-btn">Create Account</button>
+        <button type="submit" id="reg-submit-btn" class="btn btn-primary login-submit-btn">Create Patient Account</button>
 
         <div class="login-alt-links">
           <button type="button" class="login-text-link" onclick="LoginView.switchTab('password')">← Back to Sign In</button>
@@ -615,7 +612,7 @@ const LoginView = {
     if (e && e.preventDefault) e.preventDefault();
     const name = document.getElementById('reg-name')?.value.trim();
     const email = document.getElementById('reg-email')?.value.trim();
-    const role = document.getElementById('reg-role')?.value;
+    const role = 'patient';
     const phone = document.getElementById('reg-phone')?.value.trim();
     const password = document.getElementById('reg-pass')?.value;
     const confirm = document.getElementById('reg-pass-confirm')?.value;
