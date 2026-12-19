@@ -117,7 +117,7 @@ const DepartmentsView = {
                   <div style="font-weight: 700; color: #0c4a6e;">${b.current_patient_name}</div>
                   <div style="font-size: 0.68rem; font-weight: 800; color: var(--primary);">ID: ${b.current_patient_id || '-'}</div>
                   <button type="button" class="btn btn-secondary btn-sm" style="margin-top: 0.25rem; font-size: 0.68rem; padding: 0.25rem 0.45rem;" onclick="App.closeActiveModal(); PatientsView.viewChart('${b.current_patient_id}')">Open Chart</button>
-                ` : b.status === 'available' && ['admin', 'doctor', 'staff'].includes(api.user?.role) ? `
+                ` : b.status === 'available' && ['doctor', 'staff'].includes(api.user?.role) ? `
                   <button type="button" class="btn btn-primary btn-sm" style="margin-top: 0.25rem; font-size: 0.68rem; padding: 0.25rem 0.45rem;" onclick="App.openModal('admitPatientModal', { bedId: '${b.id}' })">Admit Here</button>
                 ` : ''}
               </div>

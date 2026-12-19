@@ -405,9 +405,11 @@ const DoctorsView = {
             </div>
 
             <div style="display: flex; flex-direction: column; gap: 0.5rem; width: 100%;">
-              <button class="apollo-btn-book" onclick="DoctorsView.bookWithDoctor('${d.id}')">
-                <span>⚡ Book Appointment</span>
-              </button>
+              ${api.user?.role !== 'admin' ? `
+                <button class="apollo-btn-book" onclick="DoctorsView.bookWithDoctor('${d.id}')">
+                  <span>⚡ Book Appointment</span>
+                </button>
+              ` : ''}
 
               <button class="apollo-btn-profile" onclick="DoctorsView.openDoctorProfile('${d.id}')">
                 <span>👨‍⚕️ View Profile & Schedule</span>
@@ -658,9 +660,11 @@ const DoctorsView = {
 
           <div style="display: flex; gap: 0.75rem;">
             <button class="btn btn-secondary" onclick="App.closeActiveModal()">Close</button>
-            <button class="apollo-btn-book" style="width: auto; padding: 0.65rem 1.5rem;" onclick="App.closeActiveModal(); DoctorsView.bookWithDoctor('${doc.id}')">
-              <span>⚡ Book Consultation</span>
-            </button>
+            ${api.user?.role !== 'admin' ? `
+              <button class="apollo-btn-book" style="width: auto; padding: 0.65rem 1.5rem;" onclick="App.closeActiveModal(); DoctorsView.bookWithDoctor('${doc.id}')">
+                <span>⚡ Book Consultation</span>
+              </button>
+            ` : ''}
           </div>
         </div>
       `);

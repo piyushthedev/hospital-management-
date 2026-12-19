@@ -21,9 +21,11 @@ const AppointmentsView = {
           <p style="font-size: 0.875rem; color: var(--slate-500);">Coordinate physician consultation slots, follow-ups, and patient triage queues</p>
         </div>
         <div>
-          <button class="btn btn-primary" onclick="App.openModal('bookAppointmentModal')">
-            <span>➕ Book New Visit</span>
-          </button>
+          ${api.user?.role !== 'admin' ? `
+            <button class="btn btn-primary" onclick="App.openModal('bookAppointmentModal')">
+              <span>➕ Book New Visit</span>
+            </button>
+          ` : ''}
         </div>
       </div>
 

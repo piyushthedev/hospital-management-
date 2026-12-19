@@ -25,6 +25,8 @@ const PatientsView = {
             <button class="btn btn-primary" onclick="App.openModal('registerPatientModal')">
               <span>➕ Register Patient</span>
             </button>
+          ` : ''}
+          ${['doctor', 'staff'].includes(api.user?.role) ? `
             <button class="btn btn-secondary" onclick="App.openModal('admitPatientModal')">
               <span>🛏️ Admit Patient</span>
             </button>
@@ -136,15 +138,15 @@ const PatientsView = {
               <button class="btn btn-secondary btn-sm" onclick="PatientsView.viewChart('${p.id}')">
                 📋 Chart
               </button>
-              ${p.status !== 'admitted' ? `
+              ${p.status !== 'admitted' && ['doctor', 'staff'].includes(api.user?.role) ? `
                 <button class="btn btn-primary btn-sm" onclick="PatientsView.openAdmitModal('${p.id}', '${p.name}')">
                   Admit
                 </button>
-              ` : `
+              ` : p.status === 'admitted' ? `
                 <button class="btn btn-danger btn-sm" onclick="PatientsView.discharge('${p.id}', '${p.name}')">
                   Discharge
                 </button>
-              `}
+              ` : ''}
               <button class="btn btn-secondary btn-sm" onclick="PatientsView.openRecordModal('${p.id}', '${p.name}')">
                 + Vitals
               </button>

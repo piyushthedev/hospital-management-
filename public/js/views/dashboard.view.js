@@ -527,20 +527,24 @@ const DashboardView = {
       ${this.renderHeroBanner(
         'Metropolitan General clinical operations are currently optimal. All specialty medical departments are active with 24/7 emergency triage.',
         `
-          <button class="btn btn-white" onclick="App.openModal('registerPatientModal')">
-            <span>➕ Register Patient</span>
-          </button>
-          <button class="btn btn-secondary" onclick="App.openModal('admitPatientModal')" style="background: rgba(255,255,255,0.18); color: white; border-color: rgba(255,255,255,0.3);">
-            <span>🛏️ Admit Patient</span>
-          </button>
-          <button class="btn btn-secondary" onclick="App.openModal('bookAppointmentModal')" style="background: rgba(255,255,255,0.15); color: white; border-color: rgba(255,255,255,0.25);">
-            <span>📅 Book Visit</span>
-          </button>
-          ${api.user?.role === 'admin' ? `
+          ${api.user?.role !== 'admin' ? `
+            <button class="btn btn-white" onclick="App.openModal('registerPatientModal')">
+              <span>➕ Register Patient</span>
+            </button>
+            <button class="btn btn-secondary" onclick="App.openModal('admitPatientModal')" style="background: rgba(255,255,255,0.18); color: white; border-color: rgba(255,255,255,0.3);">
+              <span>🛏️ Admit Patient</span>
+            </button>
+            <button class="btn btn-secondary" onclick="App.openModal('bookAppointmentModal')" style="background: rgba(255,255,255,0.15); color: white; border-color: rgba(255,255,255,0.25);">
+              <span>📅 Book Visit</span>
+            </button>
+          ` : `
+            <button class="btn btn-white" onclick="App.openModal('registerPatientModal')">
+              <span>➕ Register Patient</span>
+            </button>
             <button class="btn btn-secondary" onclick="App.openModal('createInvoiceModal')" style="background: rgba(255,255,255,0.15); color: white; border-color: rgba(255,255,255,0.25);">
               <span>💳 Invoice</span>
             </button>
-          ` : ''}
+          `}
         `
       )}
 

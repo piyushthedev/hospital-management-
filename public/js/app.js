@@ -295,6 +295,10 @@ const App = {
 
   async openModal(modalName, params = {}) {
     if (modalName === 'bookAppointmentModal') {
+      if (api.user?.role === 'admin') {
+        showToast('Appointment booking is handled by Patients, Doctors, and Nurses.', 'info');
+        return;
+      }
       try {
         const [patRes, docRes] = await Promise.all([
           api.patients.getAll(),
@@ -495,7 +499,7 @@ const App = {
       }
     } else if (modalName === 'registerPatientModal') {
       let availableBeds = [];
-      if (['admin', 'doctor', 'staff'].includes(api.user?.role)) {
+      if (['doctor', 'staff'].includes(api.user?.role)) {
         try {
           const bedRes = await api.admin.getBeds({ status: 'available' });
           availableBeds = bedRes.data || [];
@@ -588,7 +592,7 @@ const App = {
               </div>
             </div>
 
-            ${['admin', 'doctor', 'staff'].includes(api.user?.role) ? `
+            ${['doctor', 'staff'].includes(api.user?.role) ? `
               <div class="form-section-card">
                 <div class="form-section-heading">🛏️ Admit to Ward Bed Now (Optional)</div>
                 <div class="form-group" style="margin-bottom: 0.75rem;">
@@ -613,6 +617,10 @@ const App = {
       `;
       this.showDynamicModal(modalHtml);
     } else if (modalName === 'admitPatientModal') {
+      if (api.user?.role === 'admin') {
+        showToast('Patient admission is handled by Doctors and Nurses.', 'info');
+        return;
+      }
       try {
         const [patRes, bedRes] = await Promise.all([
           api.patients.getAll(),
