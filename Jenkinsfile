@@ -8,6 +8,10 @@ pipeline {
         buildDiscarder(logRotator(numToKeepStr: '10'))
     }
 
+    triggers {
+        pollSCM('H/5 * * * *')
+    }
+
     parameters {
         booleanParam(
             name: 'RUN_SONARQUBE',
