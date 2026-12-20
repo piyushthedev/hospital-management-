@@ -191,7 +191,7 @@ const DashboardView = {
               <div><strong>Specialty:</strong><br>${this.escapeHtml(meDoctor.specialization || 'General')}</div>
               <div><strong>License #:</strong><br>${this.escapeHtml(meDoctor.license_number || 'N/A')}</div>
               <div><strong>Suite / Room:</strong><br>${this.escapeHtml(meDoctor.room_number || 'Main Wing')}</div>
-              <div><strong>Working Schedule:</strong><br>${this.escapeHtml(meDoctor.working_days || 'Mon–Fri')} ${this.escapeHtml(meDoctor.working_hours || '')}</div>
+              <div><strong>Working Schedule:</strong><br>${this.escapeHtml(meDoctor.schedule_days || 'Mon–Fri')} ${this.escapeHtml(meDoctor.shift_hours || '')}</div>
               <div class="patient-meta-full"><strong>Work Responsibilities:</strong> Examine appointed patients, mark visits completed, review ward/bed status & lab reports, register/admit walk-in patients, and write prescriptions.</div>
             </div>
           </div>

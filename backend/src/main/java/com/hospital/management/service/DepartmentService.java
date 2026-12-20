@@ -49,7 +49,7 @@ public class DepartmentService {
 
     public Map<String, Object> getById(String id) {
         Map<String, Object> dept = new LinkedHashMap<>(requireDepartment(id));
-        dept.put("doctors", jdbc.queryForList("SELECT id, name, specialization, email, phone, working_days, working_hours, room_number, consultation_fee, availability_status FROM doctors WHERE department_id = ?", id));
+        dept.put("doctors", jdbc.queryForList("SELECT id, name, specialization, email, phone, schedule_days, shift_hours, room_number, consultation_fee, availability_status FROM doctors WHERE department_id = ?", id));
         dept.put("staff", jdbc.queryForList("SELECT id, name, role, email, phone, shift, status FROM staff WHERE department_id = ?", id));
         dept.put("beds", jdbc.queryForList("SELECT id, room_number, bed_number, ward_type, status, current_patient_id, current_patient_name FROM beds WHERE department_id = ?", id));
         return dept;

@@ -104,7 +104,7 @@ const DepartmentsView = {
                 <div>
                   <div><strong>${doc.name}</strong> • <span style="color: var(--primary); font-weight: 600;">${doc.specialization || 'Specialist'}</span></div>
                   <div style="font-size: 0.74rem; color: var(--text-muted);">
-                    ${doc.room_number ? `📍 ${doc.room_number} • ` : ''}${doc.working_days || ''}${doc.working_hours ? ` (${doc.working_hours})` : ''}${doc.phone ? ` • 📞 ${doc.phone}` : ''}
+                    ${doc.room_number ? `📍 ${doc.room_number} • ` : ''}${doc.schedule_days || ''}${doc.shift_hours ? ` (${doc.shift_hours})` : ''}${doc.phone ? ` • 📞 ${doc.phone}` : ''}
                   </div>
                 </div>
                 <span class="badge ${doc.availability_status === 'available' ? 'badge-success' : 'badge-neutral'}">${doc.availability_status || 'available'}</span>
