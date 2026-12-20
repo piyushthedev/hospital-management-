@@ -112,21 +112,27 @@ const DashboardView = {
     let allAppointments = [];
     let patients = [];
     let labOrders = [];
+    let labTests = [];
 
     try {
-      const [docRes, patRes, labRes, aptRes] = await Promise.all([
+      const [docRes, patRes, labRes, aptRes, testRes] = await Promise.all([
         api.doctors.getAll(),
         api.patients.getAll(),
         api.lab.getAllOrders(),
-        api.appointments.getAll()
+        api.appointments.getAll(),
+        api.lab.getAllTests().catch(() => ({ data: [] }))
       ]);
       doctors = docRes.data || [];
       patients = patRes.data || [];
       labOrders = labRes.data || [];
       allAppointments = aptRes.data || [];
+      labTests = testRes.data || [];
     } catch (err) {
       console.error('Failed to load doctor dashboard:', err);
     }
+
+    const bloodReportTypes = labTests.filter(t => window.LabView ? window.LabView.isBloodReport(t) : String(t.sample_type || '').toLowerCase().includes('blood'));
+    const otherReportTypes = labTests.filter(t => !bloodReportTypes.includes(t));
 
     const meDoctor = doctors.find(d =>
       (d.user_id && d.user_id === api.user?.id) ||
@@ -339,6 +345,41 @@ const DashboardView = {
               }).join('')}
             </div>
           `}
+        </div>
+      </div>
+
+      <!-- Report Types: Blood Reports & Other Reports -->
+      <div class="content-card">
+        <div class="card-header">
+          <div>
+            <h2>Report Types — Blood Reports & Other Reports (${labTests.length})</h2>
+            <span style="font-size: 0.775rem; color: var(--slate-400);">Quick overview of blood report panels and other diagnostic report categories</span>
+          </div>
+          <button class="btn btn-secondary btn-sm" onclick="App.navigate('lab')">Open Report Types</button>
+        </div>
+        <div class="card-body">
+          <div class="form-grid" style="gap: 1rem;">
+            <div class="form-section-card">
+              <div class="form-section-heading" style="color: #991b1b;">🩸 Blood Report Types (${bloodReportTypes.length})</div>
+              <div style="display: flex; flex-wrap: wrap; gap: 0.45rem;">
+                ${bloodReportTypes.length === 0 ? `<span style="font-size: 0.8rem; color: var(--slate-500);">No blood report types</span>` : bloodReportTypes.map(t => `
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="LabView.openOrderModal('${this.escapeHtml(t.id)}')" title="${this.escapeHtml(t.normal_range || '')}">
+                    ${this.escapeHtml(t.name)} (${this.escapeHtml(t.code)})
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+            <div class="form-section-card">
+              <div class="form-section-heading" style="color: #0369a1;">🧾 Other Report Types (${otherReportTypes.length})</div>
+              <div style="display: flex; flex-wrap: wrap; gap: 0.45rem;">
+                ${otherReportTypes.length === 0 ? `<span style="font-size: 0.8rem; color: var(--slate-500);">No other report types</span>` : otherReportTypes.map(t => `
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="LabView.openOrderModal('${this.escapeHtml(t.id)}')" title="${this.escapeHtml(t.normal_range || '')}">
+                    ${this.escapeHtml(t.name)} (${this.escapeHtml(t.code)})
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     `;
