@@ -26,6 +26,26 @@ const LabView = {
       || ['hematology', 'biochemistry', 'endocrine'].includes(cat);
   },
 
+  getUniqueTests(list = this.testsList) {
+    const byName = new Map();
+    const isGeneratedCode = (code) => /^TEST-\d+$/i.test(String(code || '').trim());
+    (list || []).forEach(test => {
+      const key = String(test?.name || '').trim().toLowerCase() || String(test?.id || '').toLowerCase();
+      if (!byName.has(key)) {
+        byName.set(key, test);
+        return;
+      }
+      const existing = byName.get(key);
+      if (isGeneratedCode(existing?.code) && !isGeneratedCode(test?.code)) {
+        byName.set(key, test);
+      }
+    });
+    return Array.from(byName.values()).sort((a, b) =>
+      String(a?.category || '').localeCompare(String(b?.category || ''))
+      || String(a?.name || '').localeCompare(String(b?.name || ''))
+    );
+  },
+
   setReportTypeFilter(filter) {
     this.reportTypeFilter = filter;
     const content = document.getElementById('lab-tab-content');
@@ -92,8 +112,9 @@ const LabView = {
     const totalOrders = this.ordersList.length;
     const completedOrders = this.ordersList.filter(o => o.status === 'completed').length;
     const pendingOrders = this.ordersList.filter(o => !['completed', 'cancelled'].includes(o.status)).length;
-    const totalTests = this.testsList.length;
-    const bloodCount = this.testsList.filter(t => this.isBloodReport(t)).length;
+    const uniqueTests = this.getUniqueTests(this.testsList);
+    const totalTests = uniqueTests.length;
+    const bloodCount = uniqueTests.filter(t => this.isBloodReport(t)).length;
     const otherCount = totalTests - bloodCount;
 
     if (isDoctor) {
@@ -413,7 +434,8 @@ const LabView = {
   },
 
   renderCatalogGrid() {
-    if (!this.testsList || this.testsList.length === 0) {
+    const uniqueTests = this.getUniqueTests(this.testsList);
+    if (!uniqueTests.length) {
       return `
         <div class="content-card" style="padding: 3rem; text-align: center; color: var(--slate-400);">
           <p>No report types found.</p>
@@ -421,47 +443,54 @@ const LabView = {
       `;
     }
 
-    const bloodTests = this.testsList.filter(t => this.isBloodReport(t));
-    const otherTests = this.testsList.filter(t => !this.isBloodReport(t));
+    const bloodTests = uniqueTests.filter(t => this.isBloodReport(t));
+    const otherTests = uniqueTests.filter(t => !this.isBloodReport(t));
     const f = this.reportTypeFilter || 'all';
     const showBlood = f === 'all' || f === 'blood';
     const showOther = f === 'all' || f === 'other';
 
     const renderGroupCards = (items) => `
-      <div class="card-grid-responsive">
-        ${items.map(test => `
-          <div class="content-card" style="display: flex; flex-direction: column; justify-content: space-between; margin-bottom: 0;">
-            <div>
-              <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.5rem;">
-                <span class="badge badge-info">${this.escapeHtml(test.category)}</span>
-                <span style="font-weight: 800; color: var(--primary); font-size: 1.1rem;">$${Number(test.price).toFixed(2)}</span>
+      <div class="lab-type-grid">
+        ${items.map(test => {
+          const isBlood = this.isBloodReport(test);
+          return `
+            <article class="lab-type-card ${isBlood ? 'is-blood' : 'is-other'}">
+              <div class="lab-type-card-top">
+                <span class="badge ${isBlood ? 'badge-info' : 'badge-purple'}">${this.escapeHtml(test.category || 'Diagnostic')}</span>
+                <span class="lab-type-card-price">$${Number(test.price || 0).toFixed(2)}</span>
               </div>
-              <h3 style="font-size: 1.05rem; font-weight: 700; color: var(--slate-900); margin-bottom: 0.25rem;">${this.escapeHtml(test.name)}</h3>
-              <div style="font-size: 0.775rem; color: var(--slate-400); margin-bottom: 0.75rem;">Code: <strong>${this.escapeHtml(test.code)}</strong> • Specimen: <strong>${this.escapeHtml(test.sample_type || 'Blood')}</strong></div>
-              
-              <div style="background: var(--slate-50); border-radius: var(--radius-sm); padding: 0.6rem 0.75rem; font-size: 0.8rem; border: 1px solid var(--border-color); margin-bottom: 1rem;">
-                <div style="font-weight: 700; color: var(--slate-600); margin-bottom: 0.2rem; font-size: 0.725rem; text-transform: uppercase; letter-spacing: 0.05em;">Reference Normal Range</div>
-                <div style="color: var(--slate-700);">${this.escapeHtml(test.normal_range || 'Standard diagnostic thresholds')}</div>
-              </div>
-            </div>
 
-            <div style="border-top: 1px solid var(--border-color); padding-top: 0.75rem; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-              <span style="font-size: 0.75rem; color: var(--slate-400);">${this.isBloodReport(test) ? '🩸 Blood Report' : '🧾 Other Report'}</span>
-              ${!this.isLabStaff() ? `
-                <button class="btn btn-primary btn-sm" onclick="LabView.openOrderModal('${this.escapeHtml(test.id)}')">
-                  <span>${api.user?.role === 'doctor' ? 'Refer Patient' : '📅 Book Slot'}</span>
-                </button>
-              ` : ''}
-            </div>
-          </div>
-        `).join('')}
+              <div class="lab-type-card-body">
+                <h3 class="lab-type-card-title">${this.escapeHtml(test.name)}</h3>
+                <div class="lab-type-card-meta">
+                  <span class="lab-type-meta-pill">Code: <strong>${this.escapeHtml(test.code || 'N/A')}</strong></span>
+                  <span class="lab-type-meta-pill">Specimen: <strong>${this.escapeHtml(test.sample_type || 'Blood')}</strong></span>
+                </div>
+              </div>
+
+              <div class="lab-type-card-range">
+                <div class="lab-type-range-label">Reference Normal Range</div>
+                <div class="lab-type-range-value">${this.escapeHtml(test.normal_range || 'Standard diagnostic thresholds')}</div>
+              </div>
+
+              <div class="lab-type-card-footer">
+                <span class="lab-type-kind ${isBlood ? 'is-blood' : 'is-other'}">${isBlood ? '🩸 Blood Report' : '🧾 Other Report'}</span>
+                ${!this.isLabStaff() ? `
+                  <button type="button" class="btn btn-primary btn-sm lab-type-cta" onclick="LabView.openOrderModal('${this.escapeHtml(test.id)}')">
+                    ${api.user?.role === 'doctor' ? 'Refer Patient' : '📅 Book Slot'}
+                  </button>
+                ` : ''}
+              </div>
+            </article>
+          `;
+        }).join('')}
       </div>
     `;
 
     return `
-      <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.25rem;">
+      <div class="lab-type-filter-bar">
         <button type="button" class="btn ${f === 'all' ? 'btn-primary' : 'btn-secondary'} btn-sm" onclick="LabView.setReportTypeFilter('all')">
-          All Types (${this.testsList.length})
+          All Types (${uniqueTests.length})
         </button>
         <button type="button" class="btn ${f === 'blood' ? 'btn-primary' : 'btn-secondary'} btn-sm" onclick="LabView.setReportTypeFilter('blood')">
           🩸 Blood Reports (${bloodTests.length})
@@ -472,17 +501,23 @@ const LabView = {
       </div>
 
       ${showBlood ? `
-        <div style="margin-bottom: 1.75rem;">
-          <h3 style="font-size: 1.05rem; font-weight: 800; color: #991b1b; margin-bottom: 0.85rem;">🩸 Blood Report Types (${bloodTests.length})</h3>
-          ${bloodTests.length ? renderGroupCards(bloodTests) : `<p style="font-size: 0.85rem; color: var(--slate-500);">No blood report types configured.</p>`}
-        </div>
+        <section class="lab-type-section">
+          <div class="lab-type-section-header is-blood">
+            <h3>🩸 Blood Report Types</h3>
+            <span class="lab-type-section-count">${bloodTests.length}</span>
+          </div>
+          ${bloodTests.length ? renderGroupCards(bloodTests) : `<p class="lab-type-empty">No blood report types configured.</p>`}
+        </section>
       ` : ''}
 
       ${showOther ? `
-        <div>
-          <h3 style="font-size: 1.05rem; font-weight: 800; color: #0369a1; margin-bottom: 0.85rem;">🧾 Other Report Types (${otherTests.length})</h3>
-          ${otherTests.length ? renderGroupCards(otherTests) : `<p style="font-size: 0.85rem; color: var(--slate-500);">No other report types configured.</p>`}
-        </div>
+        <section class="lab-type-section">
+          <div class="lab-type-section-header is-other">
+            <h3>🧾 Other Report Types</h3>
+            <span class="lab-type-section-count">${otherTests.length}</span>
+          </div>
+          ${otherTests.length ? renderGroupCards(otherTests) : `<p class="lab-type-empty">No other report types configured.</p>`}
+        </section>
       ` : ''}
     `;
   },
@@ -607,7 +642,7 @@ const LabView = {
       ]);
 
       const patients = isPatient ? (patRes.data ? [patRes.data] : []) : (patRes.data || []);
-      const tests = testsRes.data || [];
+      const tests = this.getUniqueTests(testsRes.data || []);
       const doctors = docRes.data || [];
       const myPatient = isPatient ? patients[0] : null;
       const minDate = new Date().toISOString().split('T')[0];
