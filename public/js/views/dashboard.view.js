@@ -78,6 +78,7 @@ const DashboardView = {
   async render() {
     const role = api.user?.role || 'patient';
     if (role === 'doctor') return this.renderDoctorDashboard();
+    if (role === 'staff') return this.renderStaffDashboard();
     if (role === 'patient') return this.renderPatientDashboard();
     if (role === 'accountant') return this.renderAccountantDashboard();
     return this.renderAdminStaffDashboard();
@@ -173,6 +174,29 @@ const DashboardView = {
           <span>🧪 Lab Reports</span>
         </button>
       `)}
+
+      ${meDoctor ? `
+        <div class="content-card">
+          <div class="card-header">
+            <div>
+              <h2>My Department Profile & Work Details</h2>
+              <span style="font-size: 0.775rem; color: var(--slate-400);">Doctor clinical assignment & consultation schedule</span>
+            </div>
+            <span class="badge ${meDoctor.availability_status === 'available' ? 'badge-success' : 'badge-warning'}">${this.escapeHtml(String(meDoctor.availability_status || 'available').replace('_', ' '))}</span>
+          </div>
+          <div class="card-body">
+            <div class="patient-meta-grid">
+              <div><strong>Name:</strong><br>${this.escapeHtml(meDoctor.name)}</div>
+              <div><strong>Department:</strong><br>${this.escapeHtml(meDoctor.department_name || 'Clinical')}</div>
+              <div><strong>Specialty:</strong><br>${this.escapeHtml(meDoctor.specialization || 'General')}</div>
+              <div><strong>License #:</strong><br>${this.escapeHtml(meDoctor.license_number || 'N/A')}</div>
+              <div><strong>Suite / Room:</strong><br>${this.escapeHtml(meDoctor.room_number || 'Main Wing')}</div>
+              <div><strong>Working Schedule:</strong><br>${this.escapeHtml(meDoctor.working_days || 'Mon–Fri')} ${this.escapeHtml(meDoctor.working_hours || '')}</div>
+              <div class="patient-meta-full"><strong>Work Responsibilities:</strong> Examine appointed patients, mark visits completed, review ward/bed status & lab reports, register/admit walk-in patients, and write prescriptions.</div>
+            </div>
+          </div>
+        </div>
+      ` : ''}
 
       <div class="grid-cards">
         <div class="stat-card">
@@ -543,11 +567,151 @@ const DashboardView = {
     }
   },
 
+  async renderStaffDashboard() {
+    let staffList = [];
+    let patients = [];
+    let todayAppointments = [];
+
+    try {
+      const [staffRes, patRes, aptRes] = await Promise.all([
+        api.staff.getAll().catch(() => ({ data: [] })),
+        api.patients.getAll().catch(() => ({ data: [] })),
+        api.appointments.getAll({ date: new Date().toISOString().split('T')[0] }).catch(() => ({ data: [] }))
+      ]);
+      staffList = staffRes.data || [];
+      patients = patRes.data || [];
+      todayAppointments = aptRes.data || [];
+    } catch (err) {
+      console.error('Failed to load staff workspace:', err);
+    }
+
+    const meStaff = staffList.find(s =>
+      (s.user_id && s.user_id === api.user?.id) ||
+      (s.email && api.user?.email && s.email.toLowerCase() === api.user.email.toLowerCase())
+    );
+    const admittedPatients = patients.filter(p => p.status === 'admitted');
+    const pendingTriage = todayAppointments.filter(a => ['scheduled', 'confirmed', 'in_progress'].includes(a.status));
+
+    return `
+      ${this.renderHeroBanner(
+        meStaff
+          ? `${this.escapeHtml(meStaff.department_name || 'Clinical Support')} • ${this.escapeHtml(String(meStaff.role || 'staff').replace('_', ' '))} — ${this.escapeHtml(meStaff.shift || 'Assigned')} shift.`
+          : 'Register incoming patients, assign ward beds, record vitals, and manage today’s clinical triage queue.',
+        `
+          <button class="btn btn-white" onclick="App.openModal('registerPatientModal')">
+            <span>➕ Register Patient</span>
+          </button>
+          <button class="btn btn-secondary" onclick="App.openModal('admitPatientModal')" style="background: rgba(255,255,255,0.18); color: white; border-color: rgba(255,255,255,0.3);">
+            <span>🛏️ Admit Patient</span>
+          </button>
+          <button class="btn btn-secondary" onclick="App.openModal('bookAppointmentModal')" style="background: rgba(255,255,255,0.15); color: white; border-color: rgba(255,255,255,0.25);">
+            <span>📅 Book Visit</span>
+          </button>
+        `
+      )}
+
+      <div class="content-card">
+        <div class="card-header">
+          <div>
+            <h2>My Department Profile & Work Details</h2>
+            <span style="font-size: 0.775rem; color: var(--slate-400);">Staff / Nursing shift & department responsibilities</span>
+          </div>
+          <span class="badge badge-success">${this.escapeHtml(meStaff?.status || 'active')}</span>
+        </div>
+        <div class="card-body">
+          <div class="patient-meta-grid">
+            <div><strong>Name:</strong><br>${this.escapeHtml(meStaff?.name || api.user?.name || '')}</div>
+            <div><strong>Staff ID:</strong><br>${this.escapeHtml(meStaff?.id || api.user?.id || 'N/A')}</div>
+            <div><strong>Role / Cadre:</strong><br><span style="text-transform: capitalize;">${this.escapeHtml(String(meStaff?.role || 'Clinical Staff').replace('_', ' '))}</span></div>
+            <div><strong>Department:</strong><br>${this.escapeHtml(meStaff?.department_name || 'Clinical Nursing & Triage')}</div>
+            <div><strong>Shift:</strong><br>${this.escapeHtml(meStaff?.shift || 'Rotating')}</div>
+            <div class="cell-wrap-break"><strong>Contact:</strong><br>${this.escapeHtml(meStaff?.phone || api.user?.phone || '')}</div>
+            <div class="patient-meta-full"><strong>Work Responsibilities:</strong> Walk-in patient registration (issues Unique Patient ID), ward bed admissions & discharges, vitals logging, appointment triage, and lab sample coordination.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-cards">
+        <div class="stat-card">
+          <div class="stat-card-header"><span class="stat-title">Admitted Patients</span><div class="stat-icon" style="background: var(--primary-light); color: var(--primary);">🛏️</div></div>
+          <div class="stat-value">${admittedPatients.length}</div>
+          <div class="stat-subtitle">Currently occupying ward beds</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-header"><span class="stat-title">Today's Triage</span><div class="stat-icon" style="background: var(--amber-light); color: var(--amber);">⏳</div></div>
+          <div class="stat-value">${pendingTriage.length}</div>
+          <div class="stat-subtitle">Visits awaiting check-in/completion</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-header"><span class="stat-title">Total Registered</span><div class="stat-icon" style="background: var(--emerald-light); color: var(--emerald);">👥</div></div>
+          <div class="stat-value">${patients.length}</div>
+          <div class="stat-subtitle">Active hospital patient records</div>
+        </div>
+      </div>
+
+      <div class="dashboard-main-grid">
+        <div class="content-card" style="margin-bottom: 0;">
+          <div class="card-header">
+            <h2>Today's Triage Queue (${todayAppointments.length})</h2>
+            <button class="btn btn-secondary btn-sm" onclick="App.navigate('appointments')">All Visits</button>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead><tr><th>Slot</th><th>Patient</th><th>Doctor</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody>
+                ${todayAppointments.length === 0 ? `
+                  <tr><td colspan="5" style="text-align: center; color: var(--slate-400); padding: 2rem;">No visits scheduled today</td></tr>
+                ` : todayAppointments.map(apt => `
+                  <tr>
+                    <td><strong>${this.escapeHtml(apt.time_slot || '—')}</strong></td>
+                    <td><strong>${this.escapeHtml(apt.patient_name)}</strong><div style="font-size: 0.7rem; color: var(--primary); font-weight: 700;">ID: ${this.escapeHtml(apt.patient_id)}</div></td>
+                    <td>${this.escapeHtml(apt.doctor_name || '')}</td>
+                    <td><span class="badge ${apt.status === 'completed' ? 'badge-success' : 'badge-info'}">${apt.status === 'completed' ? '✓ Visited' : this.escapeHtml(apt.status)}</span></td>
+                    <td>
+                      <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+                        ${['scheduled', 'confirmed', 'in_progress'].includes(apt.status) ? `<button class="btn btn-primary btn-sm" onclick="DashboardView.markVisited('${this.escapeHtml(apt.id)}', '${this.escapeHtml(apt.patient_name)}')">✓ Visited</button>` : ''}
+                        <button class="btn btn-secondary btn-sm" onclick="PatientsView.viewChart('${this.escapeHtml(apt.patient_id)}')">Chart</button>
+                      </div>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="content-card" style="margin-bottom: 0;">
+          <div class="card-header">
+            <h2>Occupied Beds (${admittedPatients.length})</h2>
+            <button class="btn btn-secondary btn-sm" onclick="App.navigate('departments')">Wards</button>
+          </div>
+          <div class="card-body">
+            ${admittedPatients.length === 0 ? `<p style="font-size: 0.85rem; color: var(--slate-500);">No patients currently admitted.</p>` : admittedPatients.slice(0, 6).map(p => `
+              <div class="chart-lab-card">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; flex-wrap: wrap;">
+                  <strong>${this.escapeHtml(p.name)}</strong>
+                  <span class="unique-id-pill" style="font-size: 0.68rem;">${this.escapeHtml(p.id)}</span>
+                </div>
+                <div style="margin-top: 0.3rem;">${this.formatBedBadge(p)}</div>
+                <button class="btn btn-secondary btn-sm" style="margin-top: 0.45rem;" onclick="PatientsView.viewChart('${this.escapeHtml(p.id)}')">Open Chart & Vitals</button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  },
+
   async renderAccountantDashboard() {
     let overview = { metrics: {} };
+    let unpaidInvoices = [];
     try {
-      const res = await api.admin.getOverview();
-      overview = res.data || { metrics: {} };
+      const [ovRes, invRes] = await Promise.all([
+        api.admin.getOverview(),
+        api.billing.getAllInvoices().catch(() => ({ data: [] }))
+      ]);
+      overview = ovRes.data || { metrics: {} };
+      unpaidInvoices = (invRes.data || []).filter(i => i.status !== 'paid');
     } catch (err) {
       console.error('Failed to load accountant dashboard:', err);
     }
@@ -565,6 +729,27 @@ const DashboardView = {
           </button>
         `
       )}
+
+      <div class="content-card">
+        <div class="card-header">
+          <div>
+            <h2>My Department Profile & Work Details</h2>
+            <span style="font-size: 0.775rem; color: var(--slate-400);">Finance & Revenue Cycle assignment</span>
+          </div>
+          <span class="badge badge-info">ACCOUNTANT</span>
+        </div>
+        <div class="card-body">
+          <div class="patient-meta-grid">
+            <div><strong>Name:</strong><br>${this.escapeHtml(api.user?.name || '')}</div>
+            <div><strong>Department:</strong><br>Finance & Billing</div>
+            <div><strong>Role:</strong><br>Accounts & Revenue Officer</div>
+            <div class="cell-wrap-break"><strong>Email:</strong><br>${this.escapeHtml(api.user?.email || '')}</div>
+            <div class="cell-wrap-break"><strong>Phone:</strong><br>${this.escapeHtml(api.user?.phone || 'N/A')}</div>
+            <div><strong>Pending Invoices:</strong><br>${unpaidInvoices.length}</div>
+            <div class="patient-meta-full"><strong>Work Responsibilities:</strong> Issue hospital invoices, process patient payments (Card, UPI, Bank, Insurance), track outstanding balances by Unique Patient ID, and reconcile daily collections.</div>
+          </div>
+        </div>
+      </div>
 
       <div class="grid-cards">
         <div class="stat-card">
@@ -590,6 +775,31 @@ const DashboardView = {
           </div>
           <div class="stat-value">$${Number(fin.total_invoiced || 0).toLocaleString()}</div>
           <div class="stat-subtitle">Issued hospital bills</div>
+        </div>
+      </div>
+
+      <div class="content-card">
+        <div class="card-header">
+          <h2>Pending Invoices Work Queue (${unpaidInvoices.length})</h2>
+          <button class="btn btn-secondary btn-sm" onclick="App.navigate('billing')">Open Full Billing</button>
+        </div>
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead><tr><th>Invoice #</th><th>Patient & ID</th><th>Total</th><th>Paid</th><th>Status</th></tr></thead>
+            <tbody>
+              ${unpaidInvoices.length === 0 ? `
+                <tr><td colspan="5" style="text-align: center; color: var(--slate-400); padding: 2rem;">All invoices are cleared!</td></tr>
+              ` : unpaidInvoices.slice(0, 8).map(inv => `
+                <tr>
+                  <td><strong>${this.escapeHtml(inv.id)}</strong></td>
+                  <td><strong>${this.escapeHtml(inv.patient_name)}</strong><div style="font-size: 0.7rem; color: var(--primary); font-weight: 700;">ID: ${this.escapeHtml(inv.patient_id)}</div></td>
+                  <td>$${Number(inv.total_amount || 0).toFixed(2)}</td>
+                  <td>$${Number(inv.paid_amount || 0).toFixed(2)}</td>
+                  <td><span class="badge ${inv.status === 'partially_paid' ? 'badge-warning' : 'badge-danger'}">${this.escapeHtml(String(inv.status || '').replace('_', ' '))}</span></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
         </div>
       </div>
     `;

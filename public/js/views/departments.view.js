@@ -97,12 +97,32 @@ const DepartmentsView = {
         <div class="modal-body">
           <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1.25rem;">${d.description}</p>
           
-          <h4 style="font-size: 0.95rem; font-weight: 700; color: var(--secondary); margin-bottom: 0.5rem;">Assigned Doctors (${d.doctors?.length || 0})</h4>
-          <div style="display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 1.25rem;">
-            ${(d.doctors || []).map(doc => `
-              <div style="display: flex; justify-content: space-between; padding: 0.5rem; background: #f8fafc; border-radius: 6px; font-size: 0.85rem;">
-                <div><strong>${doc.name}</strong> (${doc.specialization})</div>
-                <span class="badge ${doc.availability_status === 'available' ? 'badge-success' : 'badge-neutral'}">${doc.availability_status}</span>
+          <h4 style="font-size: 0.95rem; font-weight: 700; color: var(--secondary); margin-bottom: 0.5rem;">🩺 Assigned Doctors (${d.doctors?.length || 0})</h4>
+          <div style="display: flex; flex-direction: column; gap: 0.45rem; margin-bottom: 1.25rem;">
+            ${(d.doctors || []).length === 0 ? `<div style="font-size: 0.8rem; color: var(--text-muted);">No doctors assigned yet.</div>` : (d.doctors || []).map(doc => `
+              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.4rem; padding: 0.65rem 0.75rem; background: #f8fafc; border: 1px solid var(--slate-200); border-radius: 8px; font-size: 0.82rem;">
+                <div>
+                  <div><strong>${doc.name}</strong> • <span style="color: var(--primary); font-weight: 600;">${doc.specialization || 'Specialist'}</span></div>
+                  <div style="font-size: 0.74rem; color: var(--text-muted);">
+                    ${doc.room_number ? `📍 ${doc.room_number} • ` : ''}${doc.working_days || ''}${doc.working_hours ? ` (${doc.working_hours})` : ''}${doc.phone ? ` • 📞 ${doc.phone}` : ''}
+                  </div>
+                </div>
+                <span class="badge ${doc.availability_status === 'available' ? 'badge-success' : 'badge-neutral'}">${doc.availability_status || 'available'}</span>
+              </div>
+            `).join('')}
+          </div>
+
+          <h4 style="font-size: 0.95rem; font-weight: 700; color: var(--secondary); margin-bottom: 0.5rem;">👥 Department Members & Staff (${d.staff?.length || 0})</h4>
+          <div style="display: flex; flex-direction: column; gap: 0.45rem; margin-bottom: 1.25rem;">
+            ${(d.staff || []).length === 0 ? `<div style="font-size: 0.8rem; color: var(--text-muted);">No support staff assigned to this unit yet.</div>` : (d.staff || []).map(s => `
+              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.4rem; padding: 0.65rem 0.75rem; background: #f8fafc; border: 1px solid var(--slate-200); border-radius: 8px; font-size: 0.82rem;">
+                <div>
+                  <div><strong>${s.name}</strong> • <span style="text-transform: capitalize; color: var(--primary); font-weight: 600;">${String(s.role || 'staff').replace('_', ' ')}</span></div>
+                  <div style="font-size: 0.74rem; color: var(--text-muted);">
+                    ID: ${s.id || '-'}${s.shift ? ` • 🕒 ${s.shift} Shift` : ''}${s.phone ? ` • 📞 ${s.phone}` : ''}${s.email ? ` • ${s.email}` : ''}
+                  </div>
+                </div>
+                <span class="badge ${s.status === 'active' ? 'badge-success' : 'badge-neutral'}">${s.status || 'active'}</span>
               </div>
             `).join('')}
           </div>

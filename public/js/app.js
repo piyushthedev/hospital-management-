@@ -117,6 +117,9 @@ const App = {
     if (api.user?.role === 'patient' && ['patients', 'admin', 'staff', 'departments'].includes(viewName)) {
       viewName = 'dashboard';
     }
+    if (api.user?.role === 'accountant' && ['doctors', 'appointments', 'departments', 'lab', 'pharmacy', 'staff', 'admin'].includes(viewName)) {
+      viewName = 'dashboard';
+    }
 
     if (api.isAuthenticated() && viewName === 'login') {
       viewName = 'dashboard';
@@ -160,8 +163,15 @@ const App = {
       billing: 'Billing & Invoicing',
       admin: 'Hospital Administration'
     };
-    document.getElementById('page-title').textContent = (api.user?.role === 'patient' && viewName === 'dashboard')
-      ? 'My Patient Profile'
+    const roleDashTitle = {
+      patient: 'My Patient Profile',
+      doctor: 'Doctor Work Page',
+      staff: 'Nurse & Staff Work Page',
+      accountant: 'Finance & Billing Work Page',
+      admin: 'Executive Dashboard'
+    };
+    document.getElementById('page-title').textContent = viewName === 'dashboard'
+      ? (roleDashTitle[api.user?.role] || titleMap.dashboard)
       : (titleMap[viewName] || 'Hospital Management');
 
     // Update User Profile in Sidebar
@@ -174,35 +184,50 @@ const App = {
       // Hide Persona switcher for patients
       const isPatient = user.role === 'patient';
       const isLabStaff = user.role === 'lab_staff';
+      const isAccountant = user.role === 'accountant';
+      const isAdmin = user.role === 'admin';
+      const isDoctor = user.role === 'doctor';
       const switcherContainer = document.querySelector('.role-switcher-container');
       if (switcherContainer) switcherContainer.style.display = isPatient ? 'none' : 'flex';
       const switcher = document.getElementById('role-switcher-select');
       if (switcher) switcher.value = user.email;
 
-      // Restrict tabs by role
+      // Restrict tabs cleanly per role
       const dashNav = document.querySelector('[data-view="dashboard"]');
       const patientsNav = document.querySelector('[data-view="patients"]');
+      const doctorsNav = document.querySelector('[data-view="doctors"]');
       const aptNav = document.querySelector('[data-view="appointments"]');
+      const labNav = document.querySelector('[data-view="lab"]');
       const pharmNav = document.querySelector('[data-view="pharmacy"]');
       const billNav = document.querySelector('[data-view="billing"]');
       const adminNav = document.querySelector('[data-view="admin"]');
       const staffNav = document.querySelector('[data-view="staff"]');
       const deptNav = document.querySelector('[data-view="departments"]');
 
+      const navLabels = {
+        patient: ['👤', 'My Profile'],
+        doctor: ['🩺', 'My Work'],
+        staff: ['📋', 'My Work'],
+        accountant: ['💳', 'My Work'],
+        admin: ['📊', 'Dashboard']
+      };
       if (dashNav) {
         dashNav.style.display = isLabStaff ? 'none' : 'flex';
+        const [icon, text] = navLabels[user.role] || ['📊', 'Dashboard'];
         const dashText = dashNav.querySelector('span:not(.icon)');
-        if (dashText) dashText.textContent = isPatient ? 'My Profile' : 'Dashboard';
+        if (dashText) dashText.textContent = text;
         const dashIcon = dashNav.querySelector('.icon');
-        if (dashIcon) dashIcon.textContent = isPatient ? '👤' : '📊';
+        if (dashIcon) dashIcon.textContent = icon;
       }
       if (patientsNav) patientsNav.style.display = isPatient ? 'none' : 'flex';
-      if (aptNav) aptNav.style.display = isLabStaff ? 'none' : 'flex';
-      if (pharmNav) pharmNav.style.display = isLabStaff ? 'none' : 'flex';
-      if (billNav) billNav.style.display = isLabStaff ? 'none' : 'flex';
-      if (adminNav) adminNav.style.display = user.role === 'admin' ? 'flex' : 'none';
-      if (staffNav) staffNav.style.display = (!isPatient && !isLabStaff) ? 'flex' : 'none';
-      if (deptNav) deptNav.style.display = (!isPatient && !isLabStaff) ? 'flex' : 'none';
+      if (doctorsNav) doctorsNav.style.display = isAccountant ? 'none' : 'flex';
+      if (aptNav) aptNav.style.display = (isLabStaff || isAccountant) ? 'none' : 'flex';
+      if (labNav) labNav.style.display = isAccountant ? 'none' : 'flex';
+      if (pharmNav) pharmNav.style.display = (isLabStaff || isAccountant) ? 'none' : 'flex';
+      if (billNav) billNav.style.display = (isLabStaff || isDoctor) ? 'none' : 'flex';
+      if (adminNav) adminNav.style.display = isAdmin ? 'flex' : 'none';
+      if (staffNav) staffNav.style.display = (!isPatient && !isLabStaff && !isAccountant && !isDoctor) ? 'flex' : 'none';
+      if (deptNav) deptNav.style.display = (!isPatient && !isLabStaff && !isAccountant) ? 'flex' : 'none';
     }
 
     // Render View with spinner

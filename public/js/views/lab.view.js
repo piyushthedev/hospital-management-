@@ -79,16 +79,27 @@ const LabView = {
 
     return `
       ${isLabStaff ? `
-        <div class="lab-staff-banner">
-          <div>
-            <div style="font-size: 0.95rem; font-weight: 800; color: #0c4a6e;">🧪 Laboratory Staff Report Upload Portal</div>
-            <div style="font-size: 0.8rem; color: #0369a1; margin-top: 2px;">
-              ${pendingOrders} test order${pendingOrders === 1 ? '' : 's'} awaiting sample collection or report upload. Select <strong>📤 Upload</strong> on any patient test to attach PDF, PNG, JPG, or TXT reports.
+        <div class="content-card">
+          <div class="card-header">
+            <div>
+              <h2>🧪 My Department Profile & Work Details</h2>
+              <span style="font-size: 0.775rem; color: var(--slate-400);">Diagnostic Laboratory & Pathology technician workspace</span>
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="LabView.filterPendingUploads()">
+              ⏳ Pending Uploads (${pendingOrders})
+            </button>
+          </div>
+          <div class="card-body">
+            <div class="patient-meta-grid">
+              <div><strong>Name:</strong><br>${this.escapeHtml(api.user?.name || '')}</div>
+              <div><strong>Department:</strong><br>Diagnostic Laboratory & Pathology</div>
+              <div><strong>Role:</strong><br>Medical Lab Technologist</div>
+              <div class="cell-wrap-break"><strong>Email:</strong><br>${this.escapeHtml(api.user?.email || '')}</div>
+              <div class="cell-wrap-break"><strong>Phone:</strong><br>${this.escapeHtml(api.user?.phone || 'N/A')}</div>
+              <div><strong>Work Queue:</strong><br>${pendingOrders} pending • ${completedOrders} ready</div>
+              <div class="patient-meta-full"><strong>Work Responsibilities:</strong> Track booked patient blood test slots by Unique Patient ID, record specimen collection & analysis status, and upload validated PDF, PNG, JPG, or TXT pathology reports directly to each patient's record.</div>
             </div>
           </div>
-          <button class="btn btn-primary btn-sm" onclick="LabView.filterPendingUploads()">
-            ⏳ Show Pending (${pendingOrders})
-          </button>
         </div>
       ` : ''}
 
