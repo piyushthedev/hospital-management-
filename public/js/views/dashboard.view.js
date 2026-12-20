@@ -42,22 +42,34 @@ const DashboardView = {
 
   formatLatestLab(orders) {
     if (!orders || orders.length === 0) {
-      return '<span style="font-size: 0.75rem; color: var(--slate-400); font-style: italic;">No lab orders yet</span>';
+      return '<span style="font-size: 0.75rem; color: var(--slate-400); font-style: italic;">No lab reports yet</span>';
     }
-    const latest = orders[0];
-    const ready = latest.status === 'completed';
-    const badgeClass = ready ? 'badge-success' : latest.status === 'in_analysis' ? 'badge-info' : 'badge-warning';
-    const statusText = ready ? 'Report Ready' : latest.status.replace('_', ' ');
     return `
-      <div style="display: flex; flex-direction: column; gap: 0.2rem; align-items: flex-start;">
-        <span class="badge ${badgeClass}" style="font-size: 0.68rem;">🧪 ${this.escapeHtml(statusText)}</span>
-        <div style="font-size: 0.76rem; font-weight: 700; color: var(--slate-800);">${this.escapeHtml(latest.test_name)}</div>
-        ${latest.result_value ? `<div class="cell-wrap-break" style="font-size: 0.72rem; color: var(--slate-600);">${this.escapeHtml(latest.result_value)}</div>` : ''}
-        ${latest.report_file_name ? `
-          <button type="button" class="lab-file-badge" onclick="LabView.downloadReport('${this.escapeHtml(latest.id)}', '${this.escapeHtml(latest.report_file_name)}')">
-            ⬇️ ${this.escapeHtml(latest.report_file_name)}
-          </button>
-        ` : ''}
+      <div style="display: flex; flex-direction: column; gap: 0.45rem; align-items: flex-start; width: 100%;">
+        ${orders.map(o => {
+          const ready = o.status === 'completed';
+          const badgeClass = ready ? 'badge-success' : o.status === 'in_analysis' ? 'badge-info' : 'badge-warning';
+          const statusText = ready ? 'Report Ready' : String(o.status || 'ordered').replace('_', ' ');
+          return `
+            <div style="background: #f8fafc; border: 1px solid var(--slate-200); border-radius: 8px; padding: 0.45rem 0.6rem; width: 100%; text-align: left;">
+              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.3rem;">
+                <span style="font-size: 0.76rem; font-weight: 700; color: var(--slate-800);">${this.escapeHtml(o.test_name)}</span>
+                <span class="badge ${badgeClass}" style="font-size: 0.64rem;">${this.escapeHtml(statusText)}</span>
+              </div>
+              ${o.result_value ? `<div class="cell-wrap-break" style="font-size: 0.72rem; color: var(--slate-600); margin-top: 2px;">${this.escapeHtml(o.result_value)}</div>` : ''}
+              <div style="display: flex; gap: 0.35rem; flex-wrap: wrap; margin-top: 0.3rem;">
+                <button type="button" class="btn btn-secondary btn-sm" style="font-size: 0.68rem; padding: 0.2rem 0.45rem; min-height: 28px;" onclick="LabView.viewOrderDetails('${this.escapeHtml(o.id)}')">
+                  📄 View Report
+                </button>
+                ${o.report_file_name ? `
+                  <button type="button" class="lab-file-badge" style="margin-top: 0; font-size: 0.66rem;" onclick="LabView.downloadReport('${this.escapeHtml(o.id)}', '${this.escapeHtml(o.report_file_name)}')">
+                    ⬇️ ${this.escapeHtml(o.report_file_name)}
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+          `;
+        }).join('')}
       </div>
     `;
   },
@@ -66,12 +78,12 @@ const DashboardView = {
     try {
       await api.appointments.updateStatus(appointmentId, {
         status: 'completed',
-        notes: 'Appointment marked visited by attending physician'
+        notes: 'Appointment marked attended by attending physician'
       });
-      showToast(`Marked ${patientName || 'patient'} appointment as Visited!`, 'success');
+      showToast(`Marked ${patientName || 'patient'} as Attended!`, 'success');
       App.navigate('dashboard');
     } catch (err) {
-      showToast(err.message || 'Failed to mark appointment visited', 'error');
+      showToast(err.message || 'Failed to mark appointment attended', 'error');
     }
   },
 
@@ -127,6 +139,11 @@ const DashboardView = {
       labOrders = labRes.data || [];
       allAppointments = aptRes.data || [];
       labTests = testRes.data || [];
+      if (window.LabView && labOrders.length) {
+        const map = new Map((window.LabView.ordersList || []).map(o => [o.id, o]));
+        labOrders.forEach(o => map.set(o.id, o));
+        window.LabView.ordersList = Array.from(map.values());
+      }
     } catch (err) {
       console.error('Failed to load doctor dashboard:', err);
     }
@@ -255,7 +272,7 @@ const DashboardView = {
                 <th>Date / Slot</th>
                 <th>Patient</th>
                 <th>Admission & Bed</th>
-                <th>Latest Lab Report</th>
+                <th>Lab Reports</th>
                 <th>Status</th>
                 <th>Actions</th>
               </tr>
@@ -268,7 +285,7 @@ const DashboardView = {
                 const patLabs = labByPatient[apt.patient_id] || [];
                 const canMarkVisited = ['scheduled', 'confirmed', 'in_progress'].includes(apt.status);
                 const statusBadge = apt.status === 'completed'
-                  ? '<span class="badge badge-success">✓ Visited</span>'
+                  ? '<span class="badge badge-success">✓ Attended</span>'
                   : apt.status === 'cancelled'
                     ? '<span class="badge badge-danger">Cancelled</span>'
                     : apt.status === 'in_progress'
@@ -283,7 +300,8 @@ const DashboardView = {
                     </td>
                     <td>
                       <div style="font-weight: 800; color: var(--slate-900);">${this.escapeHtml(apt.patient_name)}</div>
-                      <div style="font-size: 0.725rem; color: var(--slate-500);">MRN: ${this.escapeHtml(apt.patient_id)}${pat?.blood_group ? ` • ${this.escapeHtml(pat.blood_group)}` : ''}</div>
+                      <div style="font-size: 0.725rem; color: var(--slate-500);">ID: ${this.escapeHtml(apt.patient_id)}${pat?.blood_group ? ` • ${this.escapeHtml(pat.blood_group)}` : ''}</div>
+                      ${pat?.phone ? `<div style="font-size: 0.7rem; color: var(--slate-400);">📞 ${this.escapeHtml(pat.phone)}</div>` : ''}
                     </td>
                     <td>${this.formatBedBadge(pat)}</td>
                     <td>${this.formatLatestLab(patLabs)}</td>
@@ -292,11 +310,11 @@ const DashboardView = {
                       <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
                         ${canMarkVisited ? `
                           <button class="btn btn-primary btn-sm" onclick="DashboardView.markVisited('${this.escapeHtml(apt.id)}', '${this.escapeHtml(apt.patient_name)}')">
-                            ✓ Mark Visited
+                            ✓ Mark Attended
                           </button>
                         ` : ''}
                         <button class="btn btn-secondary btn-sm" onclick="PatientsView.viewChart('${this.escapeHtml(apt.patient_id)}')">
-                          📋 Details & Lab
+                          📋 Details & Reports
                         </button>
                       </div>
                     </td>
@@ -334,9 +352,10 @@ const DashboardView = {
                       <span class="badge badge-primary">Admitted</span>
                     </div>
                     ${this.formatBedBadge(p)}
-                    <div style="font-size: 0.78rem; color: var(--slate-600);">
-                      🧪 <strong>${labs.length}</strong> lab order${labs.length === 1 ? '' : 's'} (${readyCount} report${readyCount === 1 ? '' : 's'} ready)
+                    <div style="font-size: 0.76rem; font-weight: 700; color: var(--slate-700);">
+                      🧪 Lab Reports (${labs.length} total • ${readyCount} ready)
                     </div>
+                    ${this.formatLatestLab(labs)}
                     <button class="btn btn-secondary btn-sm" style="width: 100%;" onclick="PatientsView.viewChart('${this.escapeHtml(p.id)}')">
                       📋 Open Full Chart & Lab Reports
                     </button>
