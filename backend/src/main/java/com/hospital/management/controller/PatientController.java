@@ -26,6 +26,15 @@ public class PatientController {
         return ApiResponseUtil.okList(patientService.getAll(params));
     }
 
+    @GetMapping("/me")
+    public Map<String, Object> getMyProfile(HttpServletRequest req) {
+        AuthUser user = AuthUser.fromRequest(req);
+        if (user == null) {
+            throw new ApiException(401, "Unauthorized");
+        }
+        return ApiResponseUtil.ok(patientService.getByUser(user));
+    }
+
     @GetMapping("/{id}")
     public Map<String, Object> getById(HttpServletRequest req, @PathVariable String id) {
         AuthUser user = AuthUser.fromRequest(req);

@@ -172,6 +172,13 @@ public class AuthService {
         String updatedPhone = data.containsKey(KEY_PHONE) && data.get(KEY_PHONE) != null ? String.valueOf(data.get(KEY_PHONE)) : HelperUtil.str(user, KEY_PHONE, "");
 
         jdbc.update("UPDATE users SET name = ?, phone = ?, updated_at = ? WHERE id = ?", updatedName, updatedPhone, HelperUtil.nowUtc(), userId);
+        if (ROLE_PATIENT.equals(user.get("role"))) {
+            String[] parts = updatedName.trim().split("\\s+", 2);
+            String first = parts.length > 0 ? parts[0] : updatedName;
+            String last = parts.length > 1 ? parts[1] : "";
+            jdbc.update("UPDATE patients SET first_name = ?, last_name = ?, name = ?, phone = ? WHERE user_id = ?",
+                    first, last, updatedName, updatedPhone, userId);
+        }
         return getUserById(userId);
     }
 

@@ -90,6 +90,20 @@ public class PatientService {
         return patient;
     }
 
+    public Map<String, Object> getByUser(AuthUser user) {
+        if (user == null) {
+            throw new ApiException(401, "Unauthorized");
+        }
+        List<Map<String, Object>> pats = jdbc.queryForList(
+                "SELECT id FROM patients WHERE user_id = ? OR LOWER(email) = LOWER(?) LIMIT 1",
+                user.id(), user.email() != null ? user.email() : ""
+        );
+        if (pats.isEmpty()) {
+            throw new ApiException(404, "No patient profile is linked to this account yet");
+        }
+        return getById(String.valueOf(pats.get(0).get("id")));
+    }
+
     public Map<String, Object> create(Map<String, Object> data, AuthUser user) {
         String firstName = HelperUtil.str(data, KEY_FIRST_NAME, "").trim();
         String lastName = HelperUtil.str(data, KEY_LAST_NAME, "").trim();

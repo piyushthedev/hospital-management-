@@ -114,6 +114,9 @@ const App = {
     if (api.user?.role === 'lab_staff' && ['dashboard', 'admin', 'staff', 'departments', 'billing', 'pharmacy'].includes(viewName)) {
       viewName = 'lab';
     }
+    if (api.user?.role === 'patient' && ['patients', 'admin', 'staff', 'departments'].includes(viewName)) {
+      viewName = 'dashboard';
+    }
 
     if (api.isAuthenticated() && viewName === 'login') {
       viewName = 'dashboard';
@@ -157,7 +160,9 @@ const App = {
       billing: 'Billing & Invoicing',
       admin: 'Hospital Administration'
     };
-    document.getElementById('page-title').textContent = titleMap[viewName] || 'Hospital Management';
+    document.getElementById('page-title').textContent = (api.user?.role === 'patient' && viewName === 'dashboard')
+      ? 'My Patient Profile'
+      : (titleMap[viewName] || 'Hospital Management');
 
     // Update User Profile in Sidebar
     const user = api.user;
@@ -166,14 +171,17 @@ const App = {
       document.getElementById('sidebar-user-role').textContent = user.role.toUpperCase();
       document.getElementById('sidebar-user-avatar').textContent = user.name.charAt(0);
 
-      // Role switcher sync
+      // Hide Persona switcher for patients
+      const isPatient = user.role === 'patient';
+      const isLabStaff = user.role === 'lab_staff';
+      const switcherContainer = document.querySelector('.role-switcher-container');
+      if (switcherContainer) switcherContainer.style.display = isPatient ? 'none' : 'flex';
       const switcher = document.getElementById('role-switcher-select');
       if (switcher) switcher.value = user.email;
 
       // Restrict tabs by role
-      const isLabStaff = user.role === 'lab_staff';
-      const isPatient = user.role === 'patient';
       const dashNav = document.querySelector('[data-view="dashboard"]');
+      const patientsNav = document.querySelector('[data-view="patients"]');
       const aptNav = document.querySelector('[data-view="appointments"]');
       const pharmNav = document.querySelector('[data-view="pharmacy"]');
       const billNav = document.querySelector('[data-view="billing"]');
@@ -181,7 +189,14 @@ const App = {
       const staffNav = document.querySelector('[data-view="staff"]');
       const deptNav = document.querySelector('[data-view="departments"]');
 
-      if (dashNav) dashNav.style.display = isLabStaff ? 'none' : 'flex';
+      if (dashNav) {
+        dashNav.style.display = isLabStaff ? 'none' : 'flex';
+        const dashText = dashNav.querySelector('span:not(.icon)');
+        if (dashText) dashText.textContent = isPatient ? 'My Profile' : 'Dashboard';
+        const dashIcon = dashNav.querySelector('.icon');
+        if (dashIcon) dashIcon.textContent = isPatient ? '👤' : '📊';
+      }
+      if (patientsNav) patientsNav.style.display = isPatient ? 'none' : 'flex';
       if (aptNav) aptNav.style.display = isLabStaff ? 'none' : 'flex';
       if (pharmNav) pharmNav.style.display = isLabStaff ? 'none' : 'flex';
       if (billNav) billNav.style.display = isLabStaff ? 'none' : 'flex';
@@ -300,11 +315,12 @@ const App = {
         return;
       }
       try {
+        const isPatientUser = api.user?.role === 'patient';
         const [patRes, docRes] = await Promise.all([
-          api.patients.getAll(),
+          isPatientUser ? api.patients.getMe() : api.patients.getAll(),
           api.doctors.getAll()
         ]);
-        const patients = patRes.data || [];
+        const patients = isPatientUser ? (patRes.data ? [patRes.data] : []) : (patRes.data || []);
         const doctors = docRes.data || [];
         this.cachedBookingPatients = patients;
         this.bookingPatientMode = 'existing';
@@ -313,8 +329,7 @@ const App = {
         tomorrow.setDate(tomorrow.getDate() + 1);
         const minDate = tomorrow.toISOString().split('T')[0];
 
-        const isPatientUser = api.user?.role === 'patient';
-        const myPatient = isPatientUser ? (patients.find(p => p.email === api.user.email || p.user_id === api.user.id) || patients[0]) : null;
+        const myPatient = isPatientUser ? (patients[0] || null) : null;
 
         const preselectedDoctorId = params.doctorId || (doctors[0]?.id || '');
         const preselectedSlot = params.preselectedSlot || '09:00 AM - 09:30 AM';

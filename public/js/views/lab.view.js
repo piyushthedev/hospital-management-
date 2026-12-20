@@ -490,12 +490,12 @@ const LabView = {
     try {
       const isPatient = api.user?.role === 'patient';
       const [patRes, testsRes, docRes] = await Promise.all([
-        api.patients.getAll(),
+        isPatient ? api.patients.getMe() : api.patients.getAll(),
         api.lab.getAllTests(),
         api.doctors.getAll()
       ]);
 
-      const patients = patRes.data || [];
+      const patients = isPatient ? (patRes.data ? [patRes.data] : []) : (patRes.data || []);
       const tests = testsRes.data || [];
       const doctors = docRes.data || [];
       const myPatient = isPatient ? patients[0] : null;

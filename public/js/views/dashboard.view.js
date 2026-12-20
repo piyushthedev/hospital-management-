@@ -326,43 +326,96 @@ const DashboardView = {
     let myPatient = null;
 
     try {
-      const [aptRes, labRes, patRes] = await Promise.all([
+      const [meRes, aptRes, labRes] = await Promise.all([
+        api.patients.getMe().catch(() => ({ data: null })),
         api.appointments.getAll(),
-        api.lab.getAllOrders(),
-        api.patients.getAll().catch(() => ({ data: [] }))
+        api.lab.getAllOrders()
       ]);
-      appointments = aptRes.data || [];
-      labOrders = labRes.data || [];
-      myPatient = (patRes.data || [])[0] || null;
+      myPatient = meRes.data || null;
+      appointments = myPatient?.appointments || aptRes.data || [];
+      labOrders = myPatient?.lab_orders || labRes.data || [];
+      if (window.LabView && labOrders.length) {
+        const existingIds = new Set((window.LabView.ordersList || []).map(o => o.id));
+        labOrders.forEach(o => { if (!existingIds.has(o.id)) window.LabView.ordersList.push(o); });
+      }
     } catch (err) {
-      console.error('Failed to load patient dashboard:', err);
+      console.error('Failed to load patient profile:', err);
     }
 
+    const displayName = myPatient?.name || api.user?.name || 'Patient';
     const readyReports = labOrders.filter(o => o.status === 'completed').length;
     const upcomingVisits = appointments.filter(a => ['scheduled', 'confirmed', 'in_progress'].includes(a.status)).length;
+    const initials = displayName.split(/\s+/).filter(Boolean).slice(0, 2).map(s => s[0].toUpperCase()).join('') || 'P';
 
     return `
-      ${this.renderHeroBanner(
-        'Track your doctor visits, book blood test slots, and download validated lab reports attached to your profile.',
-        `
+      <!-- Dedicated Patient Profile Header -->
+      <div class="hero-welcome-banner">
+        <div class="hero-banner-content" style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;">
+          <div class="patient-profile-avatar">${this.escapeHtml(initials)}</div>
+          <div style="min-width: 0;">
+            <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 0.35rem;">
+              <span class="dashboard-role-pill">👤 PATIENT PROFILE</span>
+              ${myPatient?.id ? `<span class="unique-id-pill" style="font-size: 0.75rem;">ID: ${this.escapeHtml(myPatient.id)}</span>` : ''}
+            </div>
+            <h2 style="margin: 0;">${this.escapeHtml(displayName)}</h2>
+            <p style="margin-top: 0.3rem;">
+              ${this.escapeHtml(myPatient?.email || api.user?.email || '')}${myPatient?.phone ? ` • ${this.escapeHtml(myPatient.phone)}` : ''}
+            </p>
+          </div>
+        </div>
+        <div class="hero-banner-actions">
           <button class="btn btn-white" onclick="App.openModal('bookAppointmentModal')">
-            <span>📅 Book Doctor Visit</span>
+            <span>📅 Book Appointment</span>
           </button>
           <button class="btn btn-secondary" onclick="App.navigate('lab')" style="background: rgba(255,255,255,0.15); color: white; border-color: rgba(255,255,255,0.25);">
-            <span>🧪 Book Blood Test / Reports</span>
+            <span>🧪 Blood Test & Reports</span>
           </button>
-        `
-      )}
+          ${myPatient?.id ? `
+            <button class="btn btn-secondary" onclick="App.copyHospitalId('${this.escapeHtml(myPatient.id)}')" style="background: rgba(255,255,255,0.15); color: white; border-color: rgba(255,255,255,0.25);">
+              <span>📋 Copy ID</span>
+            </button>
+          ` : ''}
+        </div>
+      </div>
 
-      ${myPatient ? `
-        <div class="bed-location-banner ${myPatient.status === 'admitted' ? 'is-admitted' : ''}" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
-          <div>
-            <strong>🆔 Unique Patient ID:</strong> <span class="unique-id-pill">${this.escapeHtml(myPatient.id)}</span>
-            ${myPatient.status === 'admitted' ? ` • <strong>🏥 ${this.escapeHtml(myPatient.ward_type || 'Inpatient')} • Room ${this.escapeHtml(myPatient.room_number || 'Pending')} • Bed ${this.escapeHtml(myPatient.bed_number || 'Pending')}</strong>` : ''}
-          </div>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="App.copyHospitalId('${this.escapeHtml(myPatient.id)}')">Copy ID</button>
+      ${myPatient?.status === 'admitted' ? `
+        <div class="bed-location-banner is-admitted">
+          <strong>🏥 Currently Admitted:</strong> ${this.escapeHtml(myPatient.ward_type || 'Inpatient Ward')} • Room ${this.escapeHtml(myPatient.room_number || 'Pending')} • Bed ${this.escapeHtml(myPatient.bed_number || 'Pending')}
         </div>
       ` : ''}
+
+      <!-- Complete Personal Patient Profile Card -->
+      <div class="content-card">
+        <div class="card-header">
+          <div>
+            <h2>My Profile Details</h2>
+            <span style="font-size: 0.775rem; color: var(--slate-400);">Your registered hospital record & medical profile</span>
+          </div>
+          <button class="btn btn-secondary btn-sm" onclick="DashboardView.openEditPatientProfileModal()">✏️ Edit Contact</button>
+        </div>
+        <div class="card-body">
+          ${!myPatient ? `
+            <p style="font-size: 0.85rem; color: var(--slate-500);">Your patient profile is not linked yet. Please contact reception.</p>
+          ` : `
+            <div class="patient-meta-grid">
+              <div><strong>Full Name:</strong><br>${this.escapeHtml(myPatient.name)}</div>
+              <div><strong>Unique Patient ID:</strong><br><span class="unique-id-pill">${this.escapeHtml(myPatient.id)}</span></div>
+              <div><strong>Status:</strong><br><span class="badge ${myPatient.status === 'admitted' ? 'badge-primary' : 'badge-success'}">${this.escapeHtml(myPatient.status || 'outpatient')}</span></div>
+              <div><strong>Date of Birth:</strong><br>${this.escapeHtml(myPatient.date_of_birth || 'N/A')}</div>
+              <div><strong>Gender:</strong><br>${this.escapeHtml(myPatient.gender || 'N/A')}</div>
+              <div><strong>Blood Group:</strong><br><span class="badge badge-info">${this.escapeHtml(myPatient.blood_group || 'Unknown')}</span></div>
+              <div class="cell-wrap-break"><strong>Phone:</strong><br>${this.escapeHtml(myPatient.phone || 'N/A')}</div>
+              <div class="cell-wrap-break"><strong>Email:</strong><br>${this.escapeHtml(myPatient.email || api.user?.email || 'N/A')}</div>
+              <div><strong>Room / Bed:</strong><br>${myPatient.room_number ? `${this.escapeHtml(myPatient.room_number)} - ${this.escapeHtml(myPatient.bed_number || '')}` : 'Not Admitted'}</div>
+              <div class="cell-wrap-break"><strong>Insurance:</strong><br>${this.escapeHtml(myPatient.insurance_provider || 'Self-Pay')}</div>
+              <div class="cell-wrap-break"><strong>Policy #:</strong><br>${this.escapeHtml(myPatient.insurance_policy_number || 'N/A')}</div>
+              <div class="cell-wrap-break"><strong>Address:</strong><br>${this.escapeHtml(myPatient.address || 'Not provided')}</div>
+              <div class="patient-meta-full cell-wrap-break"><strong>Known Allergies:</strong> <span style="color: var(--danger); font-weight: 700;">${this.escapeHtml(myPatient.allergies || 'No known allergies')}</span></div>
+              <div class="patient-meta-full cell-wrap-break"><strong>Chronic Conditions:</strong> ${this.escapeHtml(myPatient.chronic_conditions || 'None reported')}</div>
+            </div>
+          `}
+        </div>
+      </div>
 
       <div class="grid-cards">
         <div class="stat-card">
@@ -411,7 +464,7 @@ const DashboardView = {
                   <tr><td colspan="3" style="text-align: center; color: var(--slate-400); padding: 2rem;">No appointments booked yet</td></tr>
                 ` : appointments.slice(0, 6).map(a => `
                   <tr>
-                    <td><strong>${this.escapeHtml(a.appointment_date || '—')}</strong><div style="font-size: 0.75rem; color: var(--slate-500);">${this.escapeHtml(a.time_slot || '')}</div></td>
+                    <td><strong>${this.escapeHtml(a.appointment_date || '—')}</strong><div style="font-size: 0.75rem; color: var(--slate-500);">${this.escapeHtml(a.time_slot || '')}</div><div style="font-size: 0.68rem; color: var(--primary); font-weight: 700;">${this.escapeHtml(a.id || '')}</div></td>
                     <td>${this.escapeHtml(a.doctor_name || '')}</td>
                     <td><span class="badge ${a.status === 'completed' ? 'badge-success' : 'badge-info'}">${a.status === 'completed' ? '✓ Visited' : this.escapeHtml(a.status)}</span></td>
                   </tr>
@@ -436,15 +489,58 @@ const DashboardView = {
                   <span class="badge ${o.status === 'completed' ? 'badge-success' : 'badge-warning'}">${o.status === 'completed' ? 'Report Ready' : this.escapeHtml(o.status)}</span>
                 </div>
                 <div style="font-size: 0.76rem; color: var(--slate-500); margin-top: 2px;">${this.escapeHtml(o.scheduled_date || o.ordered_at || '')} ${o.time_slot ? `• ${this.escapeHtml(o.time_slot)}` : ''}</div>
-                ${o.report_file_name ? `
-                  <button class="lab-file-badge" onclick="LabView.downloadReport('${this.escapeHtml(o.id)}', '${this.escapeHtml(o.report_file_name)}')">⬇️ ${this.escapeHtml(o.report_file_name)}</button>
-                ` : ''}
+                <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.4rem;">
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="LabView.viewOrderDetails('${this.escapeHtml(o.id)}')">📄 View Report</button>
+                  ${o.report_file_name ? `
+                    <button type="button" class="lab-file-badge" style="margin-top: 0;" onclick="LabView.downloadReport('${this.escapeHtml(o.id)}', '${this.escapeHtml(o.report_file_name)}')">⬇️ ${this.escapeHtml(o.report_file_name)}</button>
+                  ` : ''}
+                </div>
               </div>
             `).join('')}
           </div>
         </div>
       </div>
     `;
+  },
+
+  openEditPatientProfileModal() {
+    App.showDynamicModal(`
+      <div class="modal-header">
+        <h3>Edit My Contact Details</h3>
+        <button class="modal-close-btn" onclick="App.closeActiveModal()">✕</button>
+      </div>
+      <form class="modal-form" onsubmit="DashboardView.submitEditPatientProfile(event)">
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label" for="pat-prof-name">Full Name</label>
+            <input type="text" id="pat-prof-name" class="form-input" value="${this.escapeHtml(api.user?.name || '')}" required>
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
+            <label class="form-label" for="pat-prof-phone">Mobile Number</label>
+            <input type="tel" id="pat-prof-phone" class="form-input" value="${this.escapeHtml(api.user?.phone || '')}" inputmode="tel" required>
+          </div>
+        </div>
+        <div class="modal-footer modal-footer-stacked-mobile">
+          <button type="button" class="btn btn-secondary" onclick="App.closeActiveModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Changes</button>
+        </div>
+      </form>
+    `);
+  },
+
+  async submitEditPatientProfile(e) {
+    e.preventDefault();
+    const name = document.getElementById('pat-prof-name')?.value.trim();
+    const phone = document.getElementById('pat-prof-phone')?.value.trim();
+    try {
+      const res = await api.auth.updateProfile({ name, phone });
+      if (res.user) api.setSession(api.token, res.user);
+      showToast('Profile updated!', 'success');
+      App.closeActiveModal();
+      App.navigate('dashboard');
+    } catch (err) {
+      showToast(err.message || 'Failed to update profile', 'error');
+    }
   },
 
   async renderAccountantDashboard() {

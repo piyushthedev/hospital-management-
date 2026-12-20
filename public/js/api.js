@@ -217,6 +217,7 @@ class ApiClient {
       const qs = new URLSearchParams(params).toString();
       return this.request(`/patients${qs ? `?${qs}` : ''}`);
     },
+    getMe: () => this.request('/patients/me'),
     getById: (id) => this.request(`/patients/${id}`),
     create: (data) => this.request('/patients', { method: 'POST', body: JSON.stringify(data) }),
     update: (id, data) => this.request(`/patients/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
