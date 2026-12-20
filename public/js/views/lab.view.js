@@ -113,9 +113,11 @@ const LabView = {
           </p>
         </div>
         <div class="patients-page-actions" style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
-          <button class="btn btn-primary" onclick="LabView.openOrderModal()">
-            <span>🧪 ${isPatient ? 'Book Blood Test Slot' : 'Order / Book Lab Slot'}</span>
-          </button>
+          ${!isLabStaff ? `
+            <button class="btn btn-primary" onclick="LabView.openOrderModal()">
+              <span>🧪 ${isPatient ? 'Book Blood Test Slot' : 'Order / Book Lab Slot'}</span>
+            </button>
+          ` : ''}
           ${api.user?.role === 'admin' ? `
             <button class="btn btn-secondary" onclick="LabView.openCreateTestModal()">
               <span>➕ Add Test to Catalog</span>
@@ -263,9 +265,9 @@ const LabView = {
           <div style="font-size: 2.5rem; margin-bottom: 0.5rem;">🧪</div>
           <div style="font-weight: 700; color: var(--slate-700);">No matching laboratory bookings found</div>
           <p style="font-size: 0.85rem; margin: 0.35rem 0 1rem;">
-            ${isPatient ? 'Book a blood test slot to receive your attached diagnostic report here.' : 'Book a blood test slot or adjust your search filters.'}
+            ${isPatient ? 'Book a blood test slot to receive your attached diagnostic report here.' : this.isLabStaff() ? 'Patient bookings and doctor-referred tests will appear here.' : 'Book a blood test slot or adjust your search filters.'}
           </p>
-          <button class="btn btn-primary btn-sm" onclick="LabView.openOrderModal()">🧪 Book Blood Test Slot</button>
+          ${!this.isLabStaff() ? `<button class="btn btn-primary btn-sm" onclick="LabView.openOrderModal()">🧪 Book Blood Test Slot</button>` : ''}
         </div>
       `;
     }
@@ -278,6 +280,7 @@ const LabView = {
               <tr>
                 <th>Order ID</th>
                 <th>Patient Name</th>
+                <th>Referred By (Doctor)</th>
                 <th>Diagnostic Test</th>
                 <th>Booked Slot</th>
                 <th>Status</th>
@@ -298,8 +301,11 @@ const LabView = {
                       <div style="font-size: 0.75rem; color: var(--slate-400);">MRN: ${this.escapeHtml(order.patient_id)}</div>
                     </td>
                     <td>
+                      <div style="font-weight: 600; color: var(--slate-800);">🩺 ${this.escapeHtml(order.doctor_name || 'Self-Requested (Patient)')}</div>
+                    </td>
+                    <td>
                       <div style="font-weight: 600; color: var(--primary);">${this.escapeHtml(order.test_name)}</div>
-                      <div style="font-size: 0.75rem; color: var(--slate-500);">${this.escapeHtml(order.doctor_name || 'Self-Requested')}</div>
+                      <div style="font-size: 0.72rem; color: var(--slate-400);">${this.escapeHtml(order.test_id || '')}</div>
                     </td>
                     <td>
                       <div class="lab-slot-badge">📅 ${this.escapeHtml(slotDate)}</div>
@@ -377,9 +383,11 @@ const LabView = {
 
             <div style="border-top: 1px solid var(--border-color); padding-top: 0.75rem; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
               <span style="font-size: 0.75rem; color: var(--slate-400);">Same-day / scheduled slots</span>
-              <button class="btn btn-primary btn-sm" onclick="LabView.openOrderModal('${this.escapeHtml(test.id)}')">
-                <span>📅 Book Slot</span>
-              </button>
+              ${!this.isLabStaff() ? `
+                <button class="btn btn-primary btn-sm" onclick="LabView.openOrderModal('${this.escapeHtml(test.id)}')">
+                  <span>📅 Book Slot</span>
+                </button>
+              ` : ''}
             </div>
           </div>
         `).join('')}
@@ -663,6 +671,9 @@ const LabView = {
             </div>
             <div style="font-size: 0.825rem; color: var(--slate-700); margin-top: 0.25rem;">
               <strong>Test:</strong> ${this.escapeHtml(order.test_name)}
+            </div>
+            <div style="font-size: 0.8rem; color: var(--slate-700); margin-top: 0.2rem;">
+              <strong>Referred By:</strong> 🩺 ${this.escapeHtml(order.doctor_name || 'Self-Requested (Patient)')}
             </div>
             ${order.scheduled_date ? `
               <div style="font-size: 0.775rem; color: var(--slate-500); margin-top: 0.2rem;">

@@ -111,7 +111,7 @@ const App = {
     if (!api.isAuthenticated() && viewName !== 'login') {
       viewName = 'login';
     }
-    if (api.user?.role === 'lab_staff' && ['dashboard', 'admin', 'staff', 'departments', 'billing', 'pharmacy'].includes(viewName)) {
+    if (api.user?.role === 'lab_staff' && ['dashboard', 'doctors', 'admin', 'staff', 'departments', 'billing', 'pharmacy'].includes(viewName)) {
       viewName = 'lab';
     }
     if (api.user?.role === 'patient' && ['patients', 'admin', 'staff', 'departments'].includes(viewName)) {
@@ -220,7 +220,7 @@ const App = {
         if (dashIcon) dashIcon.textContent = icon;
       }
       if (patientsNav) patientsNav.style.display = isPatient ? 'none' : 'flex';
-      if (doctorsNav) doctorsNav.style.display = isAccountant ? 'none' : 'flex';
+      if (doctorsNav) doctorsNav.style.display = (isAccountant || isLabStaff) ? 'none' : 'flex';
       if (aptNav) aptNav.style.display = (isLabStaff || isAccountant) ? 'none' : 'flex';
       if (labNav) labNav.style.display = isAccountant ? 'none' : 'flex';
       if (pharmNav) pharmNav.style.display = (isLabStaff || isAccountant) ? 'none' : 'flex';
@@ -335,7 +335,7 @@ const App = {
 
   async openModal(modalName, params = {}) {
     if (modalName === 'bookAppointmentModal') {
-      if (api.user?.role === 'admin') {
+      if (['admin', 'lab_staff'].includes(api.user?.role)) {
         showToast('Appointment booking is handled by Patients, Doctors, and Nurses.', 'info');
         return;
       }
