@@ -541,6 +541,22 @@ public class DatabaseInitializer {
                   status VARCHAR(32) DEFAULT 'active',
                   created_at VARCHAR(64)
                 )""");
+
+        ensurePerformanceIndexes();
+    }
+
+    private void ensurePerformanceIndexes() {
+        jdbc.execute("CREATE INDEX IF NOT EXISTS idx_appointments_doctor_date ON appointments (doctor_id, appointment_date)");
+        jdbc.execute("CREATE INDEX IF NOT EXISTS idx_appointments_patient ON appointments (patient_id)");
+        jdbc.execute("CREATE INDEX IF NOT EXISTS idx_lab_orders_patient_status ON lab_orders (patient_id, status)");
+        jdbc.execute("CREATE INDEX IF NOT EXISTS idx_lab_orders_doctor ON lab_orders (doctor_id)");
+        jdbc.execute("CREATE INDEX IF NOT EXISTS idx_invoices_patient_status ON invoices (patient_id, status)");
+        jdbc.execute("CREATE INDEX IF NOT EXISTS idx_payments_invoice ON payments (invoice_id)");
+        jdbc.execute("CREATE INDEX IF NOT EXISTS idx_medical_records_patient ON medical_records (patient_id)");
+        jdbc.execute("CREATE INDEX IF NOT EXISTS idx_admissions_patient_status ON patient_admissions (patient_id, status)");
+        jdbc.execute("CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs (created_at)");
+        jdbc.execute("CREATE INDEX IF NOT EXISTS idx_otp_codes_email_consumed ON otp_codes (email, consumed)");
+        jdbc.execute("CREATE INDEX IF NOT EXISTS idx_users_role ON users (role)");
     }
 
     private void ensureUserPasswordColumns() {

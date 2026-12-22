@@ -2,7 +2,9 @@
 
 A modular, enterprise-grade Hospital Management System built with a decoupled architecture. The system supports full hospital administration, patient admissions & health records, doctor scheduling, appointment management with conflict detection, department operations, staff shift rosters, itemized billing & claim payments, diagnostic laboratory & pathology, medication formulary & pharmacy, and role-based authentication (RBAC).
 
-Built on **Node.js** with zero external runtime dependencies using native `node:sqlite`, `node:crypto`, `node:http`, and `node:test`.
+Built on **Spring Boot `4.1.2` (Java `21`) + PostgreSQL `16`** behind a zero-DB **Node.js** SPA proxy (`server.js`), Nginx TLS, Jenkins CI/CD (SonarQube + Trivy), Terraform, and Oracle OKE Kubernetes manifests.
+
+> **Architecture & System Design:** See [**`docs/SYSTEM_DESIGN.md`**](docs/SYSTEM_DESIGN.md) for the full architecture diagrams, 23-table ER diagram, 11-controller RBAC matrix, auth/OTP/lab-report sequence flows, DevSecOps pipeline, target OKE scale-out topology, and P0–P2 hardening roadmap. *(Some legacy sections below describe the earlier Node/SQLite prototype.)*
 
 **Design Standard**: Engineered to match the **Tubik Studio / Design4Users HealthTech** UI/UX design standard ([Design4Users Healthcare & HealthTech UI/UX](https://design4users.com/ui-ux-design-healthcare-healthtech/)), featuring human-centric typography (`Plus Jakarta Sans`), soft pastel gradients, rounded elevation cards (`20px-28px`), live telemetry widgets, ECG pulse waves, SVG sparklines, bed matrix status chips, glassmorphic modals, and an instant one-click demo role switcher.
 
