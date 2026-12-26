@@ -284,9 +284,14 @@ const LabView = {
               <h2>🧪 My Department Profile & Work Details</h2>
               <span style="font-size: 0.775rem; color: var(--slate-400);">Diagnostic Laboratory & Pathology technician workspace</span>
             </div>
-            <button class="btn btn-primary btn-sm" onclick="LabView.filterPendingUploads()">
-              ⏳ Pending Uploads (${pendingOrders})
-            </button>
+            <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
+              <button class="btn btn-primary btn-sm" onclick="LabView.openGenerateReportModal()">
+                🧾 Generate Patient Report
+              </button>
+              <button class="btn btn-secondary btn-sm" onclick="LabView.filterPendingUploads()">
+                ⏳ Pending Uploads (${pendingOrders})
+              </button>
+            </div>
           </div>
           <div class="card-body">
             <div class="patient-meta-grid">
@@ -312,11 +317,15 @@ const LabView = {
           </p>
         </div>
         <div class="patients-page-actions" style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
-          ${!isLabStaff ? `
+          ${isLabStaff ? `
+            <button class="btn btn-primary" onclick="LabView.openGenerateReportModal()">
+              <span>🧾 Generate Patient Report</span>
+            </button>
+          ` : `
             <button class="btn btn-primary" onclick="LabView.openOrderModal()">
               <span>🧪 ${isPatient ? 'Book Blood Test Slot' : 'Order / Book Lab Slot'}</span>
             </button>
-          ` : ''}
+          `}
           ${api.user?.role === 'admin' ? `
             <button class="btn btn-secondary" onclick="LabView.openCreateTestModal()">
               <span>➕ Add Test to Catalog</span>
@@ -466,7 +475,9 @@ const LabView = {
           <p style="font-size: 0.85rem; margin: 0.35rem 0 1rem;">
             ${isPatient ? 'Book a blood test slot to receive your attached diagnostic report here.' : this.isLabStaff() ? 'Patient bookings and doctor-referred tests will appear here.' : 'Book a blood test slot or adjust your search filters.'}
           </p>
-          ${!this.isLabStaff() ? `<button class="btn btn-primary btn-sm" onclick="LabView.openOrderModal()">🧪 Book Blood Test Slot</button>` : ''}
+          ${this.isLabStaff()
+            ? `<button class="btn btn-primary btn-sm" onclick="LabView.openGenerateReportModal()">🧾 Generate Patient Report</button>`
+            : `<button class="btn btn-primary btn-sm" onclick="LabView.openOrderModal()">🧪 Book Blood Test Slot</button>`}
         </div>
       `;
     }
@@ -535,11 +546,11 @@ const LabView = {
                           ${order.status === 'completed' ? '📄 Report' : '👁️ View'}
                         </button>
                         ${this.isClinician() ? `
-                          <button class="btn btn-primary btn-sm" onclick="LabView.openUploadReportModal('${this.escapeHtml(order.id)}')" title="Upload Patient Report File">
-                            📤 Upload
+                          <button class="btn btn-primary btn-sm" onclick="LabView.openUploadReportModal('${this.escapeHtml(order.id)}')" title="Edit Labsmart Pathology Report or Upload File">
+                            📝 Edit Report
                           </button>
                           <button class="btn btn-secondary btn-sm" onclick="LabView.openUpdateStatusModal('${this.escapeHtml(order.id)}')" title="Update Status & Enter Result">
-                            ✏️ Update
+                            🔄 Status
                           </button>
                         ` : ''}
                       </div>
@@ -596,11 +607,15 @@ const LabView = {
 
               <div class="lab-type-card-footer">
                 <span class="lab-type-kind ${isBlood ? 'is-blood' : 'is-other'}">${isBlood ? '🩸 Blood Report' : '🧾 Other Report'}</span>
-                ${!this.isLabStaff() ? `
+                ${this.isLabStaff() ? `
+                  <button type="button" class="btn btn-primary btn-sm lab-type-cta" onclick="LabView.openGenerateReportModal('${this.escapeHtml(test.id)}')">
+                    🧾 Generate Report
+                  </button>
+                ` : `
                   <button type="button" class="btn btn-primary btn-sm lab-type-cta" onclick="LabView.openOrderModal('${this.escapeHtml(test.id)}')">
                     ${api.user?.role === 'doctor' ? 'Refer Patient' : '📅 Book Slot'}
                   </button>
-                ` : ''}
+                `}
               </div>
             </article>
           `;
@@ -837,6 +852,8 @@ const LabView = {
               <div class="labsmart-meta-row"><span>Patient Name</span><strong>${this.escapeHtml(order.patient_name)}</strong></div>
               <div class="labsmart-meta-row"><span>Age / Gender</span><strong>${this.escapeHtml(ageSex)}</strong></div>
               <div class="labsmart-meta-row"><span>Patient ID (UHID)</span><strong>${this.escapeHtml(order.patient_id)}</strong></div>
+              <div class="labsmart-meta-row"><span>Blood Group</span><strong>${this.escapeHtml(order.patient_blood_group || 'N/A')}</strong></div>
+              <div class="labsmart-meta-row"><span>Contact</span><strong>${this.escapeHtml([order.patient_phone, order.patient_email].filter(Boolean).join(' • ') || 'N/A')}</strong></div>
               <div class="labsmart-meta-row"><span>Ref. By Doctor</span><strong>${this.escapeHtml(order.doctor_name || 'Self-Requested (Patient)')}</strong></div>
             </div>
             <div class="labsmart-meta-col">
@@ -844,6 +861,7 @@ const LabView = {
               <div class="labsmart-meta-row"><span>Specimen Type</span><strong>${this.escapeHtml(specimen)} (${this.formatCollectionType(order.collection_type).replace(/^[^A-Za-z]+/, '')})</strong></div>
               <div class="labsmart-meta-row"><span>Collected On</span><strong>${this.escapeHtml(collectedAt)}</strong></div>
               <div class="labsmart-meta-row"><span>Reported On</span><strong>${this.escapeHtml(reportedAt)}</strong></div>
+              ${order.patient_address ? `<div class="labsmart-meta-row"><span>Address</span><strong>${this.escapeHtml(order.patient_address)}</strong></div>` : ''}
             </div>
           </div>
 
@@ -967,6 +985,296 @@ const LabView = {
         ` : ''}
       </div>
     `, { wide: true });
+  },
+
+  _genPatients: [],
+  _genTests: [],
+
+  renderSelectedPatientDetails(patient) {
+    if (!patient) {
+      return `<div style="font-size: 0.8rem; color: var(--slate-500);">Select a registered patient to auto-fill their name and hospital details into the report.</div>`;
+    }
+    const ageSex = [this.formatAgeFromDob(patient.date_of_birth), patient.gender].filter(Boolean).join(' / ') || 'N/A';
+    return `
+      <div class="patient-meta-grid" style="font-size: 0.82rem; margin-top: 0.65rem;">
+        <div><strong>Full Name:</strong><br>${this.escapeHtml(patient.name || '')}</div>
+        <div><strong>Unique Patient ID:</strong><br><span class="unique-id-pill">${this.escapeHtml(patient.id || '')}</span></div>
+        <div><strong>Age / Gender:</strong><br>${this.escapeHtml(ageSex)}</div>
+        <div><strong>Blood Group:</strong><br>${this.escapeHtml(patient.blood_group || 'N/A')}</div>
+        <div class="cell-wrap-break"><strong>Phone:</strong><br>${this.escapeHtml(patient.phone || 'N/A')}</div>
+        <div class="cell-wrap-break"><strong>Email:</strong><br>${this.escapeHtml(patient.email || 'N/A')}</div>
+        ${patient.address ? `<div class="patient-meta-full cell-wrap-break"><strong>Address:</strong> ${this.escapeHtml(patient.address)}</div>` : ''}
+      </div>
+    `;
+  },
+
+  onGeneratePatientChange() {
+    const pid = document.getElementById('lab-gen-patient')?.value;
+    const patient = this._genPatients.find(p => p.id === pid) || null;
+    const box = document.getElementById('lab-gen-patient-preview');
+    if (box) box.innerHTML = this.renderSelectedPatientDetails(patient);
+  },
+
+  onGenerateTestChange() {
+    const tid = document.getElementById('lab-gen-test')?.value;
+    const test = this._genTests.find(t => t.id === tid);
+    if (!test) return;
+    const pseudoOrder = {
+      test_id: test.id,
+      test_code: test.code,
+      test_name: test.name,
+      test_category: test.category,
+      sample_type: test.sample_type,
+      normal_range: test.normal_range
+    };
+    this.activeEditorTemplate = this.getTemplateForOrder(pseudoOrder);
+    const deptEl = document.getElementById('lab-report-dept');
+    const specEl = document.getElementById('lab-report-specimen');
+    const interpEl = document.getElementById('lab-report-interp');
+    const headingEl = document.getElementById('lab-gen-dept-heading');
+    const rowsEl = document.getElementById('labsmart-editor-rows');
+    if (deptEl) deptEl.value = this.activeEditorTemplate.department || '';
+    if (specEl) specEl.value = this.activeEditorTemplate.specimen || '';
+    if (interpEl) interpEl.value = this.activeEditorTemplate.interpretation || '';
+    if (headingEl) headingEl.textContent = `🧪 Structured Labsmart Report Parameters (${this.activeEditorTemplate.department})`;
+    if (rowsEl) rowsEl.innerHTML = this.renderEditorRows(this.activeEditorTemplate.parameters);
+  },
+
+  async openGenerateReportModal(preselectedTestId = null) {
+    if (!this.isClinician()) {
+      showToast('Only laboratory staff and clinicians can generate patient reports.', 'warning');
+      return;
+    }
+    try {
+      const [patRes, testsRes, docRes] = await Promise.all([
+        api.patients.getAll(),
+        api.lab.getAllTests(),
+        api.doctors.getAll()
+      ]);
+      this._genPatients = patRes.data || [];
+      this._genTests = this.getUniqueTests(testsRes.data || []);
+      const doctors = docRes.data || [];
+
+      if (!this._genPatients.length) {
+        showToast('No registered patients found yet. Register a patient first.', 'warning');
+        return;
+      }
+      if (!this._genTests.length) {
+        showToast('No diagnostic tests found in the catalog.', 'warning');
+        return;
+      }
+
+      const initialPatient = this._genPatients[0];
+      const initialTest = (preselectedTestId && this._genTests.find(t => t.id === preselectedTestId)) || this._genTests[0];
+      this.activeEditorOrderId = null;
+      this.activeEditorTemplate = this.getTemplateForOrder({
+        test_id: initialTest.id,
+        test_code: initialTest.code,
+        test_name: initialTest.name,
+        test_category: initialTest.category,
+        sample_type: initialTest.sample_type,
+        normal_range: initialTest.normal_range
+      });
+      const nowStamp = new Date().toISOString().replace('T', ' ').substring(0, 16);
+      const defaultTech = api.user?.name || 'Maya Lin, MLT';
+
+      App.showDynamicModal(`
+        <div class="modal-header">
+          <div>
+            <h3>🧾 Generate Patient Pathology Report</h3>
+            <p class="modal-subtitle">Auto-fills registered patient name &amp; demographics into Labsmart report format</p>
+          </div>
+          <button class="modal-close-btn" aria-label="Close report generator" onclick="App.closeActiveModal()">✕</button>
+        </div>
+        <form class="modal-form" onsubmit="LabView.submitGenerateReport(event)">
+          <div class="modal-body register-patient-body">
+            <div class="form-section-card">
+              <div class="form-section-heading">👤 Registered Patient (Auto-Fill Details)</div>
+              <div class="form-group" style="margin-bottom: 0.4rem;">
+                <label class="form-label" for="lab-gen-patient">Select Patient *</label>
+                <select id="lab-gen-patient" class="form-select" required onchange="LabView.onGeneratePatientChange()">
+                  ${this._genPatients.map(p => {
+                    const meta = [this.formatAgeFromDob(p.date_of_birth), p.gender, p.phone].filter(Boolean).join(' • ');
+                    return `<option value="${this.escapeHtml(p.id)}">${this.escapeHtml(p.name)} (${this.escapeHtml(p.id)})${meta ? ` — ${this.escapeHtml(meta)}` : ''}</option>`;
+                  }).join('')}
+                </select>
+              </div>
+              <div id="lab-gen-patient-preview">
+                ${this.renderSelectedPatientDetails(initialPatient)}
+              </div>
+            </div>
+
+            <div class="form-section-card">
+              <div class="form-section-heading">🔬 Diagnostic Panel &amp; Referral</div>
+              <div class="form-grid register-patient-grid">
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" for="lab-gen-test">Blood / Diagnostic Report Type *</label>
+                  <select id="lab-gen-test" class="form-select" required onchange="LabView.onGenerateTestChange()">
+                    ${this._genTests.map(t => `<option value="${this.escapeHtml(t.id)}" ${t.id === initialTest.id ? 'selected' : ''}>${this.escapeHtml(t.name)} (${this.escapeHtml(t.code)})</option>`).join('')}
+                  </select>
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" for="lab-gen-doctor">Referred By (Doctor)</label>
+                  <select id="lab-gen-doctor" class="form-select">
+                    <option value="">Direct Lab Walk-In / Self-Requested</option>
+                    ${doctors.map(d => `<option value="${this.escapeHtml(d.id)}">${this.escapeHtml(d.name)} (${this.escapeHtml(d.specialization)})</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-section-card">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.65rem;">
+                <div class="form-section-heading" id="lab-gen-dept-heading" style="margin-bottom: 0;">🧪 Structured Labsmart Report Parameters (${this.escapeHtml(this.activeEditorTemplate.department)})</div>
+                <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="LabView.addEditorRow()">➕ Add Parameter</button>
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="LabView.onGenerateTestChange()">↺ Reset Template</button>
+                </div>
+              </div>
+              <div class="labsmart-editor-head">
+                <span>Parameter</span>
+                <span>Observed Value &amp; Flag</span>
+                <span>Unit</span>
+                <span>Ref. Interval</span>
+                <span></span>
+              </div>
+              <div id="labsmart-editor-rows" class="labsmart-editor-rows">
+                ${this.renderEditorRows(this.activeEditorTemplate.parameters)}
+              </div>
+              <div style="font-size: 0.72rem; color: var(--slate-500); margin-top: 0.45rem;">
+                Tip: Leave blank rows empty (only filled rows appear on the generated report). High (<strong>H</strong>) / Low (<strong>L</strong>) flags, Lipid ratios, and HbA1c eAG auto-calculate.
+              </div>
+            </div>
+
+            <div class="form-section-card">
+              <div class="form-section-heading">🕒 Collection, Interpretation &amp; Signatories</div>
+              <div class="form-grid register-patient-grid" style="margin-bottom: 0.75rem;">
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" for="lab-report-dept">Department</label>
+                  <input type="text" id="lab-report-dept" class="form-input" value="${this.escapeHtml(this.activeEditorTemplate.department || '')}">
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" for="lab-report-specimen">Specimen Type</label>
+                  <input type="text" id="lab-report-specimen" class="form-input" value="${this.escapeHtml(this.activeEditorTemplate.specimen || '')}">
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" for="lab-report-collected">Sample Collected At</label>
+                  <input type="text" id="lab-report-collected" class="form-input" value="${this.escapeHtml(nowStamp)}" placeholder="YYYY-MM-DD HH:MM">
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" for="lab-report-tech">Lab In-Charge (MLT / DMLT)</label>
+                  <input type="text" id="lab-report-tech" class="form-input" value="${this.escapeHtml(defaultTech)}">
+                </div>
+              </div>
+              <div class="form-group" style="margin-bottom: 0.75rem;">
+                <label class="form-label" for="lab-report-pathologist">Consultant Pathologist (MD Pathology)</label>
+                <input type="text" id="lab-report-pathologist" class="form-input" value="Dr. Arthur Vance, MD (Pathology)">
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label class="form-label" for="lab-report-interp">Clinical Interpretation</label>
+                <textarea id="lab-report-interp" class="form-textarea" rows="2">${this.escapeHtml(this.activeEditorTemplate.interpretation || '')}</textarea>
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label" for="lab-report-file">Attach Source Lab File (PDF, PNG, JPG, TXT • max 5 MB • optional)</label>
+              <div class="lab-upload-zone">
+                <input type="file" id="lab-report-file" class="form-input" accept=".pdf,.png,.jpg,.jpeg,.txt">
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label" for="lab-report-result">Result Summary (auto-generated from values if left blank)</label>
+              <textarea id="lab-report-result" class="form-textarea" rows="2" placeholder="Optional summary shown on dashboards"></textarea>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label" for="lab-report-notes">Laboratory Notes / Remarks</label>
+              <textarea id="lab-report-notes" class="form-textarea" rows="2" placeholder="Fasting status, sample quality, or flags"></textarea>
+            </div>
+          </div>
+          <div class="modal-footer modal-footer-stacked-mobile">
+            <button type="button" class="btn btn-secondary" onclick="App.closeActiveModal()">Cancel</button>
+            <button type="submit" id="lab-gen-submit-btn" class="btn btn-primary">💾 Generate &amp; Open Report</button>
+          </div>
+        </form>
+      `, { wide: true });
+    } catch (err) {
+      showToast(`Failed to open report generator: ${err.message}`, 'error');
+    }
+  },
+
+  async submitGenerateReport(e) {
+    e.preventDefault();
+    const patientId = document.getElementById('lab-gen-patient')?.value;
+    const testId = document.getElementById('lab-gen-test')?.value;
+    const doctorId = document.getElementById('lab-gen-doctor')?.value || null;
+    const file = document.getElementById('lab-report-file')?.files?.[0] || null;
+    const payloadObj = this.collectEditorPayload();
+
+    if (!patientId || !testId) {
+      showToast('Please select a registered patient and report type.', 'warning');
+      return;
+    }
+    if (!file && !payloadObj) {
+      showToast('Enter at least one report parameter or attach a report file.', 'warning');
+      return;
+    }
+    if (file && file.size > 5 * 1024 * 1024) {
+      showToast('Report file must be 5 MB or smaller.', 'warning');
+      return;
+    }
+
+    const btn = document.getElementById('lab-gen-submit-btn');
+    if (btn) {
+      btn.disabled = true;
+      btn.innerText = 'Generating report...';
+    }
+
+    try {
+      const today = new Date().toISOString().split('T')[0];
+      const orderRes = await api.lab.createOrder({
+        patient_id: patientId,
+        test_id: testId,
+        doctor_id: doctorId,
+        scheduled_date: today,
+        time_slot: 'Lab Generated Report',
+        collection_type: 'walk_in',
+        notes: document.getElementById('lab-report-notes')?.value || ''
+      });
+      const createdOrder = orderRes.data;
+      if (!createdOrder?.id) {
+        throw new Error('Order could not be created for this report.');
+      }
+
+      const formData = new FormData();
+      if (file) formData.append('file', file);
+      if (payloadObj) formData.append('report_payload', JSON.stringify(payloadObj));
+      formData.append('result_value', document.getElementById('lab-report-result')?.value || '');
+      formData.append('notes', document.getElementById('lab-report-notes')?.value || '');
+      formData.append('sample_collected_at', document.getElementById('lab-report-collected')?.value || '');
+      formData.append('pathologist_name', document.getElementById('lab-report-pathologist')?.value || '');
+      formData.append('report_interpretation', document.getElementById('lab-report-interp')?.value || '');
+      formData.append('mark_completed', 'true');
+
+      const savedRes = await api.lab.uploadReport(createdOrder.id, formData);
+      const savedOrder = savedRes.data || createdOrder;
+      const idx = this.ordersList.findIndex(o => o.id === savedOrder.id);
+      if (idx >= 0) this.ordersList[idx] = savedOrder;
+      else this.ordersList.unshift(savedOrder);
+
+      showToast(`Pathology report ${savedOrder.id} generated for ${savedOrder.patient_name}!`, 'success');
+      App.closeActiveModal();
+      this.currentTab = 'orders';
+      await App.navigate('lab');
+      this.viewOrderDetails(savedOrder.id);
+    } catch (err) {
+      showToast(err.message, 'error');
+      if (btn) {
+        btn.disabled = false;
+        btn.innerText = '💾 Generate & Open Report';
+      }
+    }
   },
 
   async openOrderModal(preselectedTestId = null) {

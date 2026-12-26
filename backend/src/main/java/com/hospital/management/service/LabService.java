@@ -40,6 +40,10 @@ public class LabService {
             SELECT o.*,
                    p.date_of_birth AS patient_dob,
                    p.gender AS patient_gender,
+                   p.phone AS patient_phone,
+                   p.email AS patient_email,
+                   p.blood_group AS patient_blood_group,
+                   p.address AS patient_address,
                    t.code AS test_code,
                    t.category AS test_category,
                    t.sample_type AS sample_type
