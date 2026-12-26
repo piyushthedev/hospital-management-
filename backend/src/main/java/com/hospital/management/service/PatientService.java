@@ -4,6 +4,8 @@ import com.hospital.management.security.ApiException;
 import com.hospital.management.security.AuthUser;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -41,12 +43,14 @@ public class PatientService {
     private final AuditService audit;
     private final BillingService billingService;
     private final EntityLookupService lookup;
+    private final ObjectMapper objectMapper;
 
-    public PatientService(JdbcTemplate jdbc, AuditService audit, BillingService billingService, EntityLookupService lookup) {
+    public PatientService(JdbcTemplate jdbc, AuditService audit, BillingService billingService, EntityLookupService lookup, ObjectMapper objectMapper) {
         this.jdbc = jdbc;
         this.audit = audit;
         this.billingService = billingService;
         this.lookup = lookup;
+        this.objectMapper = objectMapper;
     }
 
     public List<Map<String, Object>> getAll(Map<String, String> filters) {
@@ -187,6 +191,7 @@ public class PatientService {
         return getById(id);
     }
 
+    @Transactional
     public Map<String, Object> admit(String patientId, Map<String, Object> data, AuthUser user) {
         Map<String, Object> patient = requirePatient(patientId);
         if (STATUS_ADMITTED.equals(patient.get(KEY_STATUS))) {
@@ -198,16 +203,23 @@ public class PatientService {
         if (beds.isEmpty()) throw new ApiException(404, "Bed '" + bedId + NOT_FOUND_SUFFIX);
         Map<String, Object> bed = beds.get(0);
 
-        if (!"available".equals(bed.get(KEY_STATUS))) {
-            throw new ApiException("Bed '" + bed.get("room_number") + "-" + bed.get("bed_number") + "' is not available (Current status: " + bed.get(KEY_STATUS) + ")");
-        }
-
         String admissionId = HelperUtil.generateId("ADM");
         String now = HelperUtil.nowUtc();
 
-        jdbc.update("UPDATE beds SET status = 'occupied', current_patient_id = ?, current_patient_name = ?, admitted_at = ? WHERE id = ?",
-                patientId, patient.get("name"), now, bedId);
-        jdbc.update("UPDATE patients SET status = 'admitted', bed_id = ? WHERE id = ?", bedId, patientId);
+        int claimed = jdbc.update(
+                "UPDATE beds SET status = 'occupied', current_patient_id = ?, current_patient_name = ?, admitted_at = ? WHERE id = ? AND status = 'available'",
+                patientId, patient.get("name"), now, bedId
+        );
+        if (claimed != 1) {
+            throw new ApiException(409, "Bed '" + bed.get("room_number") + "-" + bed.get("bed_number") + "' is not available (Current status: " + bed.get(KEY_STATUS) + ")");
+        }
+        int patUpdated = jdbc.update(
+                "UPDATE patients SET status = 'admitted', bed_id = ? WHERE id = ? AND status <> 'admitted'",
+                bedId, patientId
+        );
+        if (patUpdated != 1) {
+            throw new ApiException(409, PATIENT_QUOTED_PREFIX + patient.get("name") + "' was already admitted concurrently");
+        }
         jdbc.update("""
                 INSERT INTO patient_admissions (id, patient_id, bed_id, admission_date, reason, doctor_id, status, notes, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, 'admitted', ?, ?)
@@ -217,6 +229,7 @@ public class PatientService {
         return getById(patientId);
     }
 
+    @Transactional
     public Map<String, Object> discharge(String patientId, Map<String, Object> data, AuthUser user) {
         Map<String, Object> patient = requirePatient(patientId);
         if (!STATUS_ADMITTED.equals(patient.get(KEY_STATUS))) {
@@ -296,19 +309,17 @@ public class PatientService {
                 : HelperUtil.str(existing, key, "");
     }
 
-    private static String serializeVitals(Object vitalsObj) {
+    private String serializeVitals(Object vitalsObj) {
         if (vitalsObj == null) {
             return null;
         }
         if (!(vitalsObj instanceof Map<?, ?> map)) {
             return String.valueOf(vitalsObj);
         }
-        StringBuilder sb = new StringBuilder("{");
-        int idx = 0;
-        for (Map.Entry<?, ?> e : map.entrySet()) {
-            if (idx++ > 0) sb.append(",");
-            sb.append("\"").append(e.getKey()).append("\":\"").append(String.valueOf(e.getValue()).replace("\"", "\\\"")).append("\"");
+        try {
+            return objectMapper.writeValueAsString(map);
+        } catch (Exception ex) {
+            throw new ApiException(400, "Invalid vitals format");
         }
-        return sb.append("}").toString();
     }
 }

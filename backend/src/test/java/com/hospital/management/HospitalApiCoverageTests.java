@@ -173,7 +173,7 @@ class HospitalApiCoverageTests {
         mockMvc.perform(post("/api/auth/biometric/login")
                         .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
                         .contentType(MediaType.APPLICATION_JSON).content(String.format("{\"email\":\"%s\"}", email)))
-                .andExpect(status().isOk());
+                .andExpect(status().isNotImplemented());
 
         mockMvc.perform(post("/api/auth/otp/send")
                         .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
@@ -680,5 +680,72 @@ class HospitalApiCoverageTests {
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/admin/users").header("Authorization", "Bearer " + pharmToken))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void phase2SecurityAndIntegrityRegressions() throws Exception {
+        // 1. IDOR: patient cannot read/reschedule/cancel another patient's appointment (APT-1002 belongs to PAT-1003)
+        mockMvc.perform(get("/api/appointments/APT-1002").header("Authorization", "Bearer " + patientToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/appointments/APT-1002/reschedule")
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .header("Authorization", "Bearer " + patientToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"appointment_date\":\"2026-12-30\",\"time_slot\":\"10:00 AM - 10:30 AM\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/appointments/APT-1002")
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .header("Authorization", "Bearer " + patientToken))
+                .andExpect(status().isForbidden());
+
+        // 2. IDOR: patient cannot read another patient's receipt (INV-1002 belongs to PAT-1002) or prescription (RX-1002)
+        mockMvc.perform(get("/api/billing/invoices/INV-1002/receipt").header("Authorization", "Bearer " + patientToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/pharmacy/prescriptions/RX-1002").header("Authorization", "Bearer " + patientToken))
+                .andExpect(status().isForbidden());
+
+        // 3. Unsigned biometric account takeover rejected with 501
+        mockMvc.perform(post("/api/auth/biometric/login")
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"admin@hospital.org\",\"credentialId\":\"fp-cred-admin\"}"))
+                .andExpect(status().isNotImplemented());
+
+        // 4. Invalid appointment transition: cancelled cannot jump back to completed
+        Map<String, Object> createdApt = appointmentService.create(Map.of(
+                "patient_id", "PAT-1001",
+                "doctor_id", "DOC-HAYES",
+                "appointment_date", "2026-12-29",
+                "time_slot", "03:00 PM - 03:30 PM"
+        ), ADMIN);
+        String aptId = String.valueOf(createdApt.get("id"));
+        appointmentService.cancel(aptId, "Patient requested", ADMIN);
+        assertThrows(ApiException.class, () -> appointmentService.updateStatus(aptId, "completed", Map.of(), ADMIN));
+
+        // 5. Pharmacy cannot dispense expired medicine & preserves stock
+        Map<String, Object> expiredMed = pharmacyService.createMedicine(Map.of(
+                "name", "Expired Test Tab",
+                "category", "General",
+                "stock_quantity", 50,
+                "unit_price", 2.0,
+                "expiry_date", "2020-01-01"
+        ), ADMIN);
+        String expiredMedId = String.valueOf(expiredMed.get("id"));
+        Map<String, Object> expiredRx = pharmacyService.createPrescription(Map.of(
+                "patient_id", "PAT-1001",
+                "diagnosis", "Test",
+                "items", List.of(Map.of("medicine_id", expiredMedId, "quantity", 5))
+        ), ADMIN);
+        String expiredRxId = String.valueOf(expiredRx.get("id"));
+        assertThrows(ApiException.class, () -> pharmacyService.dispensePrescription(expiredRxId, ADMIN));
+        assertEquals(50, ((Number) pharmacyService.getMedicineById(expiredMedId).get("stock_quantity")).intValue());
+
+        // 6. Vitals serialization escapes quotes/backslashes/newlines as valid JSON
+        Map<String, Object> rec = patientService.addMedicalRecord("PAT-1001", Map.of(
+                "diagnosis", "JSON Escape Test",
+                "vitals", Map.of("note", "Line1\nLine2 \"quoted\" \\slash")
+        ), ADMIN);
+        Map<?, ?> parsed = objectMapper.readValue(String.valueOf(rec.get("vitals")), Map.class);
+        assertEquals("Line1\nLine2 \"quoted\" \\slash", parsed.get("note"));
     }
 }

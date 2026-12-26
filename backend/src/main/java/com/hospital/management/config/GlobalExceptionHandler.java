@@ -1,6 +1,8 @@
 package com.hospital.management.config;
 
 import com.hospital.management.security.ApiException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -11,6 +13,7 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
     private static final String KEY_SUCCESS = "success";
     private static final String KEY_ERROR = "error";
     private static final String KEY_DETAILS = "details";
@@ -27,8 +30,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleGeneric(Exception ex) {
-        String message = ex.getMessage() != null ? ex.getMessage() : "Internal Server Error";
-        return errorResponse(500, message);
+        log.error("Unhandled server error", ex);
+        return errorResponse(500, "An internal server error occurred. Please try again or quote the X-Request-ID header.");
     }
 
     private ResponseEntity<Map<String, Object>> errorResponse(int status, String message) {

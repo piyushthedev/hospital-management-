@@ -61,8 +61,10 @@ class HospitalManagementApplicationTests {
         Map<String, Object> otpVerified = authService.verifyOtp("admin@hospital.org", code, "login");
         assertNotNull(otpVerified.get("token"));
 
-        Map<String, Object> bioRes = authService.loginWithBiometric("admin@hospital.org", "fp-cred-admin");
-        assertNotNull(bioRes.get("token"));
+        // Unsigned legacy biometric bypass must be rejected (501) until cryptographic WebAuthn verification is implemented
+        ApiException bioEx = assertThrows(ApiException.class,
+                () -> authService.loginWithBiometric("admin@hospital.org", "fp-cred-admin"));
+        assertEquals(501, bioEx.getStatusCode());
 
         String uniqueEmail = "new.patient." + System.nanoTime() + "@hospital.org";
         Map<String, Object> regRes = authService.register(Map.of(

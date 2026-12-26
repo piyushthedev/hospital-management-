@@ -16,6 +16,14 @@ import java.util.regex.Pattern;
 public class AppointmentService {
 
     private static final Set<String> VALID_STATUSES = Set.of("scheduled", "confirmed", "in_progress", "completed", "cancelled", "no_show");
+    private static final Map<String, Set<String>> ALLOWED_TRANSITIONS = Map.of(
+            "scheduled", Set.of("scheduled", "confirmed", "in_progress", "completed", "cancelled", "no_show"),
+            "confirmed", Set.of("confirmed", "in_progress", "completed", "cancelled", "no_show"),
+            "in_progress", Set.of("in_progress", "completed", "cancelled"),
+            "completed", Set.of("completed"),
+            "cancelled", Set.of("cancelled"),
+            "no_show", Set.of("no_show", "scheduled")
+    );
     private static final Pattern PAT_PATTERN = Pattern.compile("PAT-[A-Za-z0-9-]+");
     private static final Pattern DOC_PATTERN = Pattern.compile("DOC-[A-Za-z0-9-]+");
     private static final String KEY_DOCTOR_ID = "doctor_id";
@@ -110,6 +118,11 @@ public class AppointmentService {
             throw new ApiException("Invalid status: " + status + ". Must be one of: " + String.join(", ", VALID_STATUSES));
         }
         Map<String, Object> apt = getById(id);
+        String currentStatus = String.valueOf(apt.get("status"));
+        Set<String> allowed = ALLOWED_TRANSITIONS.getOrDefault(currentStatus, VALID_STATUSES);
+        if (!allowed.contains(status)) {
+            throw new ApiException(400, "Invalid appointment status transition from '" + currentStatus + "' to '" + status + "'");
+        }
         String notes = HelperUtil.str(extras, KEY_NOTES, "");
         String rxNotes = HelperUtil.str(extras, "prescription_notes", "");
 

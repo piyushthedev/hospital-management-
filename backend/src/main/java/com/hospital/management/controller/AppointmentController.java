@@ -30,8 +30,11 @@ public class AppointmentController {
     }
 
     @GetMapping("/{id}")
-    public Map<String, Object> getById(@PathVariable String id) {
-        return ApiResponseUtil.ok(appointmentService.getById(id));
+    public Map<String, Object> getById(HttpServletRequest req, @PathVariable String id) {
+        Map<String, Object> apt = appointmentService.getById(id);
+        ApiResponseUtil.assertPatientOwnsRecord(jdbc, AuthUser.fromRequest(req),
+                apt.get(ApiResponseUtil.KEY_PATIENT_ID), "Access denied to another patient's appointment");
+        return ApiResponseUtil.ok(apt);
     }
 
     @PostMapping
@@ -51,12 +54,20 @@ public class AppointmentController {
 
     @PutMapping("/{id}/reschedule")
     public Map<String, Object> reschedule(HttpServletRequest req, @PathVariable String id, @RequestBody Map<String, Object> body) {
-        return ApiResponseUtil.ok("Appointment rescheduled successfully", appointmentService.reschedule(id, body, AuthUser.fromRequest(req)));
+        AuthUser user = AuthUser.fromRequest(req);
+        Map<String, Object> apt = appointmentService.getById(id);
+        ApiResponseUtil.assertPatientOwnsRecord(jdbc, user,
+                apt.get(ApiResponseUtil.KEY_PATIENT_ID), "Access denied: Cannot reschedule another patient's appointment");
+        return ApiResponseUtil.ok("Appointment rescheduled successfully", appointmentService.reschedule(id, body, user));
     }
 
     @DeleteMapping("/{id}")
     public Map<String, Object> cancel(HttpServletRequest req, @PathVariable String id, @RequestBody(required = false) Map<String, Object> body) {
+        AuthUser user = AuthUser.fromRequest(req);
+        Map<String, Object> apt = appointmentService.getById(id);
+        ApiResponseUtil.assertPatientOwnsRecord(jdbc, user,
+                apt.get(ApiResponseUtil.KEY_PATIENT_ID), "Access denied: Cannot cancel another patient's appointment");
         String reason = body != null ? HelperUtil.str(body, "reason", "") : "";
-        return ApiResponseUtil.ok("Appointment cancelled", appointmentService.cancel(id, reason, AuthUser.fromRequest(req)));
+        return ApiResponseUtil.ok("Appointment cancelled", appointmentService.cancel(id, reason, user));
     }
 }

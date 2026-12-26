@@ -42,7 +42,10 @@ public class BillingController {
     }
 
     @GetMapping("/invoices/{id}/receipt")
-    public Map<String, Object> getReceipt(@PathVariable String id) {
+    public Map<String, Object> getReceipt(HttpServletRequest req, @PathVariable String id) {
+        Map<String, Object> invoice = billingService.getInvoiceById(id);
+        ApiResponseUtil.assertPatientOwnsRecord(jdbc, AuthUser.fromRequest(req),
+                invoice.get(ApiResponseUtil.KEY_PATIENT_ID), "Access denied: You may only view your own receipts");
         return ApiResponseUtil.ok(billingService.getReceipt(id));
     }
 

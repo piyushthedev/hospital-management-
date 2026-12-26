@@ -48,6 +48,9 @@ public class AuthService {
     @Value("${app.otp.require-live-delivery:false}")
     private boolean requireLiveOtpDelivery;
 
+    @Value("${app.auth.allow-legacy-biometric:false}")
+    private boolean allowLegacyBiometric;
+
     public AuthService(JdbcTemplate jdbc, JwtUtil jwtUtil, AuditService audit, BillingService billingService,
                        OtpNotificationService otpNotificationService) {
         this.jdbc = jdbc;
@@ -58,6 +61,10 @@ public class AuthService {
     }
 
     public Map<String, Object> login(String email, String password) {
+        return login(email, password, LOCAL_IP);
+    }
+
+    public Map<String, Object> login(String email, String password, String clientIp) {
         if (HelperUtil.isBlank(email) || HelperUtil.isBlank(password)) {
             throw new ApiException("Email and password are required");
         }
@@ -76,9 +83,13 @@ public class AuthService {
         String token = buildToken(user);
         boolean mustChange = HelperUtil.toInt(user.get("must_change_password"), 0) != 0;
         audit.log(String.valueOf(user.get("id")), String.valueOf(user.get("name")), String.valueOf(user.get("role")),
-                "USER_LOGIN", "auth", USER_PREFIX + user.get(KEY_EMAIL) + " successfully logged in as " + user.get("role"), LOCAL_IP);
+                "USER_LOGIN", "auth", USER_PREFIX + user.get(KEY_EMAIL) + " successfully logged in as " + user.get("role"), safeIp(clientIp));
 
         return Map.of(KEY_TOKEN, token, "user", stripPassword(user), "must_change_password", mustChange);
+    }
+
+    private static String safeIp(String clientIp) {
+        return HelperUtil.isBlank(clientIp) ? LOCAL_IP : clientIp.trim();
     }
 
     public Map<String, Object> register(Map<String, Object> userData) {
@@ -283,6 +294,9 @@ public class AuthService {
     }
 
     public Map<String, Object> loginWithBiometric(String email, String credentialId) {
+        if (!allowLegacyBiometric) {
+            throw new ApiException(501, "Biometric login requires cryptographic WebAuthn assertion verification. Please sign in with password or OTP.");
+        }
         if (HelperUtil.isBlank(email)) throw new ApiException("Email is required for biometric authentication");
         String cleanEmail = email.toLowerCase().trim();
 

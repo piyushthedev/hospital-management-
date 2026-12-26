@@ -254,6 +254,7 @@ public class PharmacyService {
         return getPrescriptionById(rxId);
     }
 
+    @Transactional
     @SuppressWarnings("unchecked")
     public Map<String, Object> dispensePrescription(String id, AuthUser user) {
         Map<String, Object> rx = getPrescriptionById(id);
@@ -261,29 +262,45 @@ public class PharmacyService {
         if ("dispensed".equals(status)) throw new ApiException("Prescription '" + id + "' is already dispensed");
         if ("cancelled".equals(status)) throw new ApiException("Cannot dispense cancelled prescription '" + id + "'");
 
+        String today = HelperUtil.todayUtc();
         List<Map<String, Object>> items = (List<Map<String, Object>>) rx.get(KEY_ITEMS);
         for (Map<String, Object> item : items) {
-            List<Map<String, Object>> meds = jdbc.queryForList("SELECT id, name, stock_quantity, reorder_level FROM medicines WHERE id = ?", item.get(KEY_MEDICINE_ID));
+            List<Map<String, Object>> meds = jdbc.queryForList(
+                    "SELECT id, name, stock_quantity, reorder_level, expiry_date FROM medicines WHERE id = ?",
+                    item.get(KEY_MEDICINE_ID)
+            );
             if (meds.isEmpty()) throw new ApiException("Medicine '" + item.get("medicine_name") + "' no longer exists in inventory");
             Map<String, Object> med = meds.get(0);
+            String expiry = HelperUtil.strOrNull(med, KEY_EXPIRY_DATE);
+            if (!HelperUtil.isBlank(expiry) && expiry.trim().matches("\\d{4}-\\d{2}-\\d{2}") && expiry.trim().compareTo(today) < 0) {
+                throw new ApiException("Cannot dispense expired medicine '" + med.get("name") + "' (expired on " + expiry + ")");
+            }
             int stock = HelperUtil.toInt(med.get(KEY_STOCK_QTY), 0);
             int reqQty = HelperUtil.toInt(item.get(KEY_QUANTITY), 0);
+            if (reqQty <= 0) {
+                throw new ApiException("Invalid dispense quantity for '" + med.get("name") + "'");
+            }
             if (stock < reqQty) {
                 throw new ApiException("Insufficient stock for '" + med.get("name") + "'. In stock: " + stock + ", Required: " + reqQty);
             }
         }
 
-        String today = HelperUtil.todayUtc();
         String dispenserName = user != null ? user.name() : "Michael Chang (Pharmacist)";
 
         for (Map<String, Object> item : items) {
-            Map<String, Object> med = jdbc.queryForMap("SELECT stock_quantity, reorder_level FROM medicines WHERE id = ?", item.get(KEY_MEDICINE_ID));
+            Map<String, Object> med = jdbc.queryForMap("SELECT stock_quantity, reorder_level, units_per_box FROM medicines WHERE id = ?", item.get(KEY_MEDICINE_ID));
             int reqQty = HelperUtil.toInt(item.get(KEY_QUANTITY), 0);
-            int newStock = HelperUtil.toInt(med.get(KEY_STOCK_QTY), 0) - reqQty;
             int reorder = HelperUtil.toInt(med.get(KEY_REORDER_LEVEL), 20);
-            String newStatus = computeStockStatus(newStock, reorder);
-
-            jdbc.update("UPDATE medicines SET stock_quantity = ?, status = ? WHERE id = ?", newStock, newStatus, item.get(KEY_MEDICINE_ID));
+            int unitsPerBox = Math.max(1, HelperUtil.toInt(med.get(KEY_UNITS_PER_BOX), 1));
+            int updated = jdbc.update(
+                    "UPDATE medicines SET stock_quantity = stock_quantity - ?, box_count = (stock_quantity - ?) / ?, status = ? WHERE id = ? AND stock_quantity >= ?",
+                    reqQty, reqQty, unitsPerBox,
+                    computeStockStatus(HelperUtil.toInt(med.get(KEY_STOCK_QTY), 0) - reqQty, reorder),
+                    item.get(KEY_MEDICINE_ID), reqQty
+            );
+            if (updated != 1) {
+                throw new ApiException(409, "Concurrent stock change prevented dispensing '" + item.get("medicine_name") + "'. Please retry.");
+            }
             jdbc.update("UPDATE prescription_items SET dispensed_quantity = quantity WHERE id = ?", item.get("id"));
         }
 

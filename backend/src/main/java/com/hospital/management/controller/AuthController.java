@@ -23,11 +23,22 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public Map<String, Object> login(@RequestBody Map<String, Object> body) {
+    public Map<String, Object> login(HttpServletRequest req, @RequestBody Map<String, Object> body) {
         return ApiResponseUtil.okMerged(
                 "Logged in successfully",
-                authService.login(HelperUtil.str(body, KEY_EMAIL, ""), HelperUtil.str(body, "password", ""))
+                authService.login(HelperUtil.str(body, KEY_EMAIL, ""), HelperUtil.str(body, "password", ""), resolveClientIp(req))
         );
+    }
+
+    private static String resolveClientIp(HttpServletRequest req) {
+        String remote = req.getRemoteAddr();
+        if ("127.0.0.1".equals(remote) || "::1".equals(remote) || "0:0:0:0:0:0:0:1".equals(remote)) {
+            String realIp = req.getHeader("X-Real-IP");
+            if (!HelperUtil.isBlank(realIp)) {
+                return realIp.trim();
+            }
+        }
+        return remote != null ? remote : "127.0.0.1";
     }
 
     @PostMapping("/register")

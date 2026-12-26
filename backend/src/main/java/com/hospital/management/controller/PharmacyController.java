@@ -63,8 +63,11 @@ public class PharmacyController {
     }
 
     @GetMapping("/prescriptions/{id}")
-    public Map<String, Object> getPrescriptionById(@PathVariable String id) {
-        return ApiResponseUtil.ok(pharmacyService.getPrescriptionById(id));
+    public Map<String, Object> getPrescriptionById(HttpServletRequest req, @PathVariable String id) {
+        Map<String, Object> rx = pharmacyService.getPrescriptionById(id);
+        ApiResponseUtil.assertPatientOwnsRecord(jdbc, AuthUser.fromRequest(req),
+                rx.get(ApiResponseUtil.KEY_PATIENT_ID), "Access denied: You may only view your own prescriptions");
+        return ApiResponseUtil.ok(rx);
     }
 
     @PostMapping("/prescriptions")

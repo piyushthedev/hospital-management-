@@ -186,7 +186,7 @@ const App = {
       document.getElementById('sidebar-user-role').textContent = user.role.toUpperCase();
       document.getElementById('sidebar-user-avatar').textContent = user.name.charAt(0);
 
-      // Hide Persona switcher for patients
+      // Hide legacy persona switcher — account switching must go through authenticated login
       const isPatient = user.role === 'patient';
       const isLabStaff = user.role === 'lab_staff';
       const isPharmacist = user.role === 'pharmacist';
@@ -194,9 +194,7 @@ const App = {
       const isAdmin = user.role === 'admin';
       const isDoctor = user.role === 'doctor';
       const switcherContainer = document.querySelector('.role-switcher-container');
-      if (switcherContainer) switcherContainer.style.display = isPatient ? 'none' : 'flex';
-      const switcher = document.getElementById('role-switcher-select');
-      if (switcher) switcher.value = user.email;
+      if (switcherContainer) switcherContainer.style.display = 'none';
 
       // Restrict tabs cleanly per role
       const dashNav = document.querySelector('[data-view="dashboard"]');
@@ -248,41 +246,18 @@ const App = {
       viewport.innerHTML = html;
       this.enhanceMobileTables(viewport);
     } catch (err) {
+      const safeErr = String(err?.message || 'Unexpected error').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
       viewport.innerHTML = `
         <div class="content-card" style="padding: 2rem; text-align: center; color: var(--danger);">
           <h3>Error loading view</h3>
-          <p>${err.message}</p>
+          <p>${safeErr}</p>
         </div>
       `;
     }
   },
 
-  async handleRoleSwitch(targetEmail) {
-    const credentialsMap = {
-      'admin@hospital.org': 'Admin123!',
-      'doctor.chen@hospital.org': 'Doctor123!',
-      'staff.nurse@hospital.org': 'Staff123!',
-      'lab.tech@hospital.org': 'LabStaff123!',
-      'pharmacist@hospital.org': 'Pharmacist123!',
-      'accountant@hospital.org': 'Finance123!',
-      'patient.doe@hospital.org': 'Patient123!'
-    };
-
-    const password = credentialsMap[targetEmail];
-    if (!password) return;
-
-    try {
-      await api.auth.login(targetEmail, password);
-      showToast(`Switched persona to ${api.user.name} (${api.user.role.toUpperCase()})`, 'success');
-      const nextView = api.user.role === 'lab_staff'
-        ? 'lab'
-        : api.user.role === 'pharmacist'
-          ? 'pharmacy'
-          : (this.currentView === 'login' ? 'dashboard' : this.currentView);
-      this.navigate(nextView);
-    } catch (err) {
-      showToast(`Failed to switch persona: ${err.message}`, 'error');
-    }
+  handleRoleSwitch() {
+    showToast('Please sign out and log in with the target account credentials.', 'info');
   },
 
   showDynamicModal(contentHtml, options = {}) {
