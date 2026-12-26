@@ -76,14 +76,22 @@ public class LabController {
     public Map<String, Object> uploadReport(
             HttpServletRequest req,
             @PathVariable String id,
-            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "file", required = false) MultipartFile file,
             @RequestParam(value = "result_value", required = false) String resultValue,
             @RequestParam(value = "notes", required = false) String notes,
+            @RequestParam(value = "report_payload", required = false) String reportPayload,
+            @RequestParam(value = "sample_collected_at", required = false) String sampleCollectedAt,
+            @RequestParam(value = "pathologist_name", required = false) String pathologistName,
+            @RequestParam(value = "report_interpretation", required = false) String reportInterpretation,
             @RequestParam(value = "mark_completed", defaultValue = "true") boolean markCompleted
     ) {
         return ApiResponseUtil.ok(
-                "Lab report uploaded successfully",
-                labService.uploadReportFile(id, file, resultValue, notes, markCompleted, AuthUser.fromRequest(req))
+                "Lab report saved successfully",
+                labService.uploadReportFile(
+                        id, file, resultValue, notes, reportPayload,
+                        sampleCollectedAt, pathologistName, reportInterpretation,
+                        markCompleted, AuthUser.fromRequest(req)
+                )
         );
     }
 

@@ -274,11 +274,12 @@ const App = {
     }
   },
 
-  showDynamicModal(contentHtml) {
+  showDynamicModal(contentHtml, options = {}) {
     const modal = document.getElementById('dynamic-modal');
     const container = document.getElementById('dynamic-modal-content');
     if (!modal || !container) return;
 
+    container.classList.toggle('modal-wide', Boolean(options.wide));
     container.innerHTML = contentHtml;
     this.enhanceMobileTables(container);
     modal.classList.add('active');

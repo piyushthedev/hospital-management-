@@ -573,6 +573,10 @@ public class DatabaseInitializer {
         jdbc.execute("ALTER TABLE lab_orders ADD COLUMN IF NOT EXISTS report_file_size BIGINT");
         jdbc.execute("ALTER TABLE lab_orders ADD COLUMN IF NOT EXISTS report_uploaded_at VARCHAR(64)");
         jdbc.execute("ALTER TABLE lab_orders ADD COLUMN IF NOT EXISTS report_uploaded_by VARCHAR(255)");
+        jdbc.execute("ALTER TABLE lab_orders ADD COLUMN IF NOT EXISTS report_payload TEXT");
+        jdbc.execute("ALTER TABLE lab_orders ADD COLUMN IF NOT EXISTS sample_collected_at VARCHAR(64)");
+        jdbc.execute("ALTER TABLE lab_orders ADD COLUMN IF NOT EXISTS pathologist_name VARCHAR(255)");
+        jdbc.execute("ALTER TABLE lab_orders ADD COLUMN IF NOT EXISTS report_interpretation TEXT");
     }
 
     private void seedLabStaffAccount() {

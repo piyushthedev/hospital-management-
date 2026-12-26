@@ -13,6 +13,126 @@ const LAB_TIME_SLOTS = [
   '04:00 PM - 05:00 PM'
 ];
 
+const LAB_REPORT_TEMPLATES = {
+  CBC: {
+    department: 'HEMATOLOGY',
+    specimen: 'EDTA Whole Blood',
+    title: 'Complete Blood Count (CBC)',
+    interpretation: 'Correlate hemoglobin, MCV, and differential leukocyte counts clinically. Mild variations may be seen with hydration, stress, or intercurrent infection.',
+    guide: null,
+    parameters: [
+      { group: 'Hemoglobin & RBC Indices', name: 'Hemoglobin (Hb)', unit: 'g/dL', reference_range: '13.0 - 17.0 (M) / 12.0 - 15.5 (F)', min: 12.0, max: 17.0 },
+      { group: 'Hemoglobin & RBC Indices', name: 'Total RBC Count', unit: 'mill/cumm', reference_range: '4.5 - 5.5', min: 4.5, max: 5.5 },
+      { group: 'Hemoglobin & RBC Indices', name: 'Hematocrit (PCV)', unit: '%', reference_range: '40.0 - 50.0', min: 40.0, max: 50.0 },
+      { group: 'Hemoglobin & RBC Indices', name: 'MCV', unit: 'fL', reference_range: '83.0 - 101.0', min: 83.0, max: 101.0 },
+      { group: 'Hemoglobin & RBC Indices', name: 'MCH', unit: 'pg', reference_range: '27.0 - 32.0', min: 27.0, max: 32.0 },
+      { group: 'Hemoglobin & RBC Indices', name: 'MCHC', unit: 'g/dL', reference_range: '31.5 - 34.5', min: 31.5, max: 34.5 },
+      { group: 'Hemoglobin & RBC Indices', name: 'RDW-CV', unit: '%', reference_range: '11.6 - 14.0', min: 11.6, max: 14.0 },
+      { group: 'WBC & Differential Count', name: 'Total Leukocyte Count (WBC)', unit: 'K/uL', reference_range: '4.5 - 11.0', min: 4.5, max: 11.0 },
+      { group: 'WBC & Differential Count', name: 'Neutrophils', unit: '%', reference_range: '40 - 80', min: 40, max: 80 },
+      { group: 'WBC & Differential Count', name: 'Lymphocytes', unit: '%', reference_range: '20 - 40', min: 20, max: 40 },
+      { group: 'WBC & Differential Count', name: 'Eosinophils', unit: '%', reference_range: '1 - 6', min: 1, max: 6 },
+      { group: 'WBC & Differential Count', name: 'Monocytes', unit: '%', reference_range: '2 - 10', min: 2, max: 10 },
+      { group: 'WBC & Differential Count', name: 'Basophils', unit: '%', reference_range: '0 - 2', min: 0, max: 2 },
+      { group: 'Platelet Studies', name: 'Platelet Count', unit: 'K/uL', reference_range: '150 - 410', min: 150, max: 410 }
+    ]
+  },
+  LIPID: {
+    department: 'BIOCHEMISTRY',
+    specimen: 'Fasting Serum',
+    title: 'Comprehensive Lipid Panel',
+    interpretation: 'A 9–12 hour overnight fast is recommended for accurate triglyceride and calculated LDL evaluation. Correlate with cardiovascular risk factors.',
+    guide: {
+      title: 'Cardiovascular Risk Interpretation Guide (mg/dL)',
+      headers: ['Parameter', 'Desirable / Optimal', 'Borderline', 'High Risk'],
+      rows: [
+        ['Total Cholesterol', '< 200', '200 - 239', '≥ 240'],
+        ['Triglycerides', '< 150', '150 - 199', '≥ 200'],
+        ['HDL Cholesterol', '≥ 60 (Protective)', '40 - 59', '< 40 (Low)'],
+        ['LDL Cholesterol', '< 100', '130 - 159', '≥ 160']
+      ]
+    },
+    parameters: [
+      { group: 'Lipid Profile', name: 'Total Cholesterol', unit: 'mg/dL', reference_range: '< 200', min: null, max: 200 },
+      { group: 'Lipid Profile', name: 'Triglycerides', unit: 'mg/dL', reference_range: '< 150', min: null, max: 150 },
+      { group: 'Lipid Profile', name: 'HDL Cholesterol', unit: 'mg/dL', reference_range: '> 40', min: 40, max: null },
+      { group: 'Lipid Profile', name: 'LDL Cholesterol', unit: 'mg/dL', reference_range: '< 100', min: null, max: 100 },
+      { group: 'Calculated Indices', name: 'VLDL Cholesterol', unit: 'mg/dL', reference_range: '5 - 30', min: 5, max: 30 },
+      { group: 'Calculated Indices', name: 'Non-HDL Cholesterol', unit: 'mg/dL', reference_range: '< 130', min: null, max: 130 },
+      { group: 'Calculated Indices', name: 'Total Chol / HDL Ratio', unit: 'Ratio', reference_range: '< 4.5', min: null, max: 4.5 },
+      { group: 'Calculated Indices', name: 'LDL / HDL Ratio', unit: 'Ratio', reference_range: '< 3.0', min: null, max: 3.0 }
+    ]
+  },
+  CMP: {
+    department: 'BIOCHEMISTRY',
+    specimen: 'Serum',
+    title: 'Comprehensive Metabolic Panel (CMP)',
+    interpretation: 'Evaluates glycemic control, renal function, electrolytes, serum proteins, and hepatic enzymes. Interpret in clinical context.',
+    guide: null,
+    parameters: [
+      { group: 'Glycemic & Renal Panel', name: 'Glucose (Fasting)', unit: 'mg/dL', reference_range: '70 - 99', min: 70, max: 99 },
+      { group: 'Glycemic & Renal Panel', name: 'Blood Urea Nitrogen (BUN)', unit: 'mg/dL', reference_range: '7 - 20', min: 7, max: 20 },
+      { group: 'Glycemic & Renal Panel', name: 'Serum Creatinine', unit: 'mg/dL', reference_range: '0.6 - 1.2', min: 0.6, max: 1.2 },
+      { group: 'Electrolytes', name: 'Serum Sodium (Na+)', unit: 'mEq/L', reference_range: '136 - 145', min: 136, max: 145 },
+      { group: 'Electrolytes', name: 'Serum Potassium (K+)', unit: 'mEq/L', reference_range: '3.5 - 5.1', min: 3.5, max: 5.1 },
+      { group: 'Electrolytes', name: 'Serum Chloride (Cl-)', unit: 'mEq/L', reference_range: '98 - 107', min: 98, max: 107 },
+      { group: 'Electrolytes', name: 'Serum Calcium', unit: 'mg/dL', reference_range: '8.5 - 10.5', min: 8.5, max: 10.5 },
+      { group: 'Liver Function & Proteins', name: 'Total Protein', unit: 'g/dL', reference_range: '6.0 - 8.3', min: 6.0, max: 8.3 },
+      { group: 'Liver Function & Proteins', name: 'Serum Albumin', unit: 'g/dL', reference_range: '3.5 - 5.2', min: 3.5, max: 5.2 },
+      { group: 'Liver Function & Proteins', name: 'AST (SGOT)', unit: 'U/L', reference_range: '10 - 40', min: 10, max: 40 },
+      { group: 'Liver Function & Proteins', name: 'ALT (SGPT)', unit: 'U/L', reference_range: '7 - 56', min: 7, max: 56 },
+      { group: 'Liver Function & Proteins', name: 'Alkaline Phosphatase (ALP)', unit: 'U/L', reference_range: '44 - 147', min: 44, max: 147 },
+      { group: 'Liver Function & Proteins', name: 'Total Bilirubin', unit: 'mg/dL', reference_range: '0.1 - 1.2', min: 0.1, max: 1.2 }
+    ]
+  },
+  HBA1C: {
+    department: 'ENDOCRINE & DIABETOLOGY',
+    specimen: 'EDTA Whole Blood',
+    title: 'Hemoglobin A1c (Glycated Hemoglobin)',
+    interpretation: 'Reflects average blood glucose control over the past 2–3 months. Estimated Average Glucose (eAG) is calculated using 28.7 × HbA1c − 46.7.',
+    guide: {
+      title: 'ADA Glycemic Diagnostic Guidelines',
+      headers: ['Category', 'HbA1c (%)', 'Estimated Average Glucose (eAG)'],
+      rows: [
+        ['Non-Diabetic / Normal', '< 5.7%', '< 117 mg/dL'],
+        ['Prediabetes', '5.7% - 6.4%', '117 - 137 mg/dL'],
+        ['Diabetes Mellitus', '≥ 6.5%', '≥ 140 mg/dL']
+      ]
+    },
+    parameters: [
+      { group: 'Glycated Hemoglobin', name: 'HbA1c (Glycated Hemoglobin)', unit: '%', reference_range: '4.0 - 5.6', min: 4.0, max: 5.6 },
+      { group: 'Glycated Hemoglobin', name: 'Estimated Average Glucose (eAG)', unit: 'mg/dL', reference_range: '< 117', min: null, max: 117 }
+    ]
+  },
+  TSH: {
+    department: 'ENDOCRINE / THYROID',
+    specimen: 'Serum',
+    title: 'Thyroid Stimulating Hormone (TSH) Assay',
+    interpretation: 'Serum TSH is the primary screening marker for thyroid dysfunction. Reference intervals vary with age and pregnancy trimesters (1st: 0.1–2.5, 2nd: 0.2–3.0, 3rd: 0.3–3.0 mIU/L).',
+    guide: null,
+    parameters: [
+      { group: 'Thyroid Function Panel', name: 'Thyroid Stimulating Hormone (TSH)', unit: 'mIU/L', reference_range: '0.4 - 4.0', min: 0.4, max: 4.0 },
+      { group: 'Thyroid Function Panel', name: 'Free T3 (Optional)', unit: 'pg/mL', reference_range: '2.0 - 4.4', min: 2.0, max: 4.4 },
+      { group: 'Thyroid Function Panel', name: 'Free T4 (Optional)', unit: 'ng/dL', reference_range: '0.93 - 1.70', min: 0.93, max: 1.7 }
+    ]
+  },
+  'ECG-12': {
+    department: 'CARDIOLOGY DIAGNOSTICS',
+    specimen: '12-Lead Waveform',
+    title: '12-Lead Diagnostic Electrocardiogram',
+    interpretation: 'Standard resting 12-lead ECG recorded at 25 mm/s and 10 mm/mV calibration.',
+    guide: null,
+    parameters: [
+      { group: 'Cardiac Rhythm & Intervals', name: 'Ventricular Rate', unit: 'bpm', reference_range: '60 - 100', min: 60, max: 100 },
+      { group: 'Cardiac Rhythm & Intervals', name: 'Rhythm', unit: '', reference_range: 'Normal Sinus Rhythm', min: null, max: null },
+      { group: 'Cardiac Rhythm & Intervals', name: 'PR Interval', unit: 'ms', reference_range: '120 - 200', min: 120, max: 200 },
+      { group: 'Cardiac Rhythm & Intervals', name: 'QRS Duration', unit: 'ms', reference_range: '70 - 100', min: 70, max: 100 },
+      { group: 'Cardiac Rhythm & Intervals', name: 'QTc Interval', unit: 'ms', reference_range: '< 450 (M) / < 460 (F)', min: null, max: 460 },
+      { group: 'Interpretation', name: 'ST-T Wave Changes', unit: '', reference_range: 'No acute ischemic changes', min: null, max: null }
+    ]
+  }
+};
+
 const LabView = {
   currentTab: 'orders',
   reportTypeFilter: 'all', // 'all' | 'blood' | 'other'
@@ -402,6 +522,7 @@ const LabView = {
                       ` : `
                         <span style="font-size: 0.775rem; color: var(--slate-400); font-style: italic;">Awaiting laboratory results</span>
                       `}
+                      ${order.report_payload ? `<span class="lab-structured-badge">📋 Labsmart Format</span>` : ''}
                       ${order.report_file_name ? `
                         <button type="button" class="lab-file-badge" onclick="LabView.downloadReport('${this.escapeHtml(order.id)}', '${this.escapeHtml(order.report_file_name)}')" title="Download uploaded report file">
                           📎 ${this.escapeHtml(order.report_file_name)} ${order.report_file_size ? `(${this.formatFileSize(order.report_file_size)})` : ''}
@@ -522,114 +643,330 @@ const LabView = {
     `;
   },
 
+  resolveTemplateKey(order) {
+    const code = String(order?.test_code || '').trim().toUpperCase();
+    const id = String(order?.test_id || '').trim().toUpperCase();
+    const name = String(order?.test_name || '').toLowerCase();
+    if (LAB_REPORT_TEMPLATES[code]) return code;
+    if (id.includes('CBC') || name.includes('complete blood count')) return 'CBC';
+    if (id.includes('LIPID') || name.includes('lipid')) return 'LIPID';
+    if (id.includes('CMP') || name.includes('metabolic panel')) return 'CMP';
+    if (id.includes('HBA1C') || name.includes('a1c') || name.includes('glycated')) return 'HBA1C';
+    if (code.startsWith('TEST-') || id.includes('TSH') || name.includes('thyroid') || name.includes('tsh')) return 'TSH';
+    if (code.includes('ECG') || name.includes('electrocardiogram') || name.includes('ecg')) return 'ECG-12';
+    return null;
+  },
+
+  getTemplateForOrder(order) {
+    const key = this.resolveTemplateKey(order);
+    if (key) {
+      const tpl = LAB_REPORT_TEMPLATES[key];
+      return {
+        template_key: key,
+        department: tpl.department,
+        specimen: order?.sample_type || tpl.specimen,
+        title: order?.test_name || tpl.title,
+        interpretation: tpl.interpretation,
+        guide: tpl.guide,
+        parameters: tpl.parameters.map(p => ({ ...p, value: '', flag: '' }))
+      };
+    }
+    return {
+      template_key: 'CUSTOM',
+      department: String(order?.test_category || 'PATHOLOGY & DIAGNOSTICS').toUpperCase(),
+      specimen: order?.sample_type || 'Blood / Specimen',
+      title: order?.test_name || 'Diagnostic Report',
+      interpretation: '',
+      guide: null,
+      parameters: [
+        { group: 'Diagnostic Results', name: order?.test_name || 'Observed Parameter', value: '', unit: '', reference_range: order?.normal_range || 'Standard reference interval', min: null, max: null, flag: '' }
+      ]
+    };
+  },
+
+  parseReportPayload(order) {
+    if (!order?.report_payload) return null;
+    try {
+      const parsed = typeof order.report_payload === 'string'
+        ? JSON.parse(order.report_payload)
+        : order.report_payload;
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch {
+      return null;
+    }
+  },
+
+  computeLabFlag(rawVal, min, max) {
+    const text = String(rawVal ?? '').trim();
+    if (!text) return '';
+    const num = Number.parseFloat(text.replace(/,/g, ''));
+    if (!Number.isFinite(num)) return '';
+    if (min !== null && min !== undefined && min !== '' && Number.isFinite(Number(min)) && num < Number(min)) {
+      return 'L';
+    }
+    if (max !== null && max !== undefined && max !== '' && Number.isFinite(Number(max)) && num > Number(max)) {
+      return 'H';
+    }
+    if ((min !== null && min !== undefined && min !== '') || (max !== null && max !== undefined && max !== '')) {
+      return 'N';
+    }
+    return '';
+  },
+
+  formatAgeFromDob(dob) {
+    if (!dob) return '';
+    const d = new Date(dob);
+    if (Number.isNaN(d.getTime())) return '';
+    const now = new Date();
+    let age = now.getFullYear() - d.getFullYear();
+    const m = now.getMonth() - d.getMonth();
+    if (m < 0 || (m === 0 && now.getDate() < d.getDate())) age -= 1;
+    return age >= 0 && age < 130 ? `${age} Yrs` : '';
+  },
+
+  buildVerifyQrSvg(seedText) {
+    const text = String(seedText || 'HMS');
+    let hash = 2166136261;
+    for (let i = 0; i < text.length; i += 1) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    const cells = [];
+    const size = 9;
+    const isFinder = (r, c) => (r < 3 && c < 3) || (r < 3 && c >= size - 3) || (r >= size - 3 && c < 3);
+    for (let r = 0; r < size; r += 1) {
+      for (let c = 0; c < size; c += 1) {
+        let on = false;
+        if (isFinder(r, c)) {
+          const lr = r >= size - 3 ? r - (size - 3) : r;
+          const lc = c >= size - 3 ? c - (size - 3) : c;
+          on = lr === 0 || lr === 2 || lc === 0 || lc === 2 || (lr === 1 && lc === 1);
+        } else {
+          hash = Math.imul(hash ^ (r * 31 + c * 17), 16777619);
+          on = (hash & 3) === 0 || (hash & 5) === 1;
+        }
+        if (on) cells.push(`<rect x="${c * 6}" y="${r * 6}" width="5.5" height="5.5" rx="1" fill="#0f172a"/>`);
+      }
+    }
+    return `<svg viewBox="0 0 ${size * 6} ${size * 6}" width="56" height="56" role="img" aria-label="Report verification code">${cells.join('')}</svg>`;
+  },
+
+  renderParameterRowsHtml(parameters) {
+    const groups = [];
+    const seen = new Map();
+    (parameters || []).forEach(p => {
+      const g = p.group || 'Investigation Results';
+      if (!seen.has(g)) {
+        seen.set(g, []);
+        groups.push(g);
+      }
+      seen.get(g).push(p);
+    });
+
+    return groups.map(group => `
+      <tr class="labsmart-group-row">
+        <td colspan="4">${this.escapeHtml(group)}</td>
+      </tr>
+      ${seen.get(group).map(p => {
+        const flag = p.flag || this.computeLabFlag(p.value, p.min, p.max);
+        const flagCls = flag === 'H' ? 'labsmart-val-high' : flag === 'L' ? 'labsmart-val-low' : '';
+        const flagBadge = flag === 'H'
+          ? '<span class="labsmart-flag labsmart-flag-h">H</span>'
+          : flag === 'L'
+            ? '<span class="labsmart-flag labsmart-flag-l">L</span>'
+            : '';
+        return `
+          <tr>
+            <td class="labsmart-param-name">${this.escapeHtml(p.name)}</td>
+            <td class="labsmart-param-val ${flagCls}">${this.escapeHtml(p.value || '—')} ${flagBadge}</td>
+            <td class="labsmart-param-unit">${this.escapeHtml(p.unit || '')}</td>
+            <td class="labsmart-param-ref">${this.escapeHtml(p.reference_range || '')}</td>
+          </tr>
+        `;
+      }).join('')}
+    `).join('');
+  },
+
   viewOrderDetails(orderId) {
     const order = this.ordersList.find(o => o.id === orderId);
     if (!order) return;
 
     const { badgeClass, label } = this.formatStatusMeta(order.status);
-    const slotDate = order.scheduled_date || '—';
-    const slotTime = order.time_slot || 'Any Lab Hours';
+    const payload = this.parseReportPayload(order);
+    const templateFallback = this.getTemplateForOrder(order);
+    const department = payload?.department || templateFallback.department;
+    const specimen = payload?.specimen || order.sample_type || templateFallback.specimen;
+    const guide = payload?.guide || templateFallback.guide;
+    const params = Array.isArray(payload?.parameters) ? payload.parameters.filter(p => String(p.value ?? '').trim() !== '') : [];
+    const ageLabel = this.formatAgeFromDob(order.patient_dob);
+    const ageSex = [ageLabel, order.patient_gender].filter(Boolean).join(' / ') || 'N/A';
+    const collectedAt = order.sample_collected_at || payload?.collected_at || (order.scheduled_date ? `${order.scheduled_date} ${order.time_slot || ''}`.trim() : '—');
+    const reportedAt = order.completed_at || payload?.reported_at || 'Pending';
+    const technicianName = payload?.technician_name || order.report_uploaded_by || 'Laboratory Technologist, MLT';
+    const pathologistName = order.pathologist_name || payload?.pathologist_name || 'Consultant Pathologist, MD';
+    const interpretation = order.report_interpretation || payload?.interpretation || '';
 
     App.showDynamicModal(`
       <div class="modal-header no-print">
         <div>
-          <h3>Diagnostic Blood Report: ${this.escapeHtml(order.id)}</h3>
-          <p class="modal-subtitle">Attached to ${this.escapeHtml(order.patient_name)} (${this.escapeHtml(order.patient_id)})</p>
+          <h3>Pathology Blood Report: ${this.escapeHtml(order.id)}</h3>
+          <p class="modal-subtitle">Labsmart LIS standard pathology format • Attached to ${this.escapeHtml(order.patient_name)} (${this.escapeHtml(order.patient_id)})</p>
         </div>
         <button class="modal-close-btn" aria-label="Close report" onclick="App.closeActiveModal()">✕</button>
       </div>
       <div class="modal-body">
-        <div class="printable-lab-report">
-          <div class="lab-report-header">
+        <div class="printable-lab-report labsmart-report">
+          <!-- Labsmart Letterhead -->
+          <div class="labsmart-letterhead">
             <div>
-              <div style="font-size: 1.2rem; font-weight: 800; color: var(--primary);">METROPOLITAN GENERAL HOSPITAL</div>
-              <div style="font-size: 0.75rem; color: var(--slate-500);">CLINICAL PATHOLOGY & DIAGNOSTIC LABORATORY</div>
+              <div class="labsmart-brand">🏥 METROPOLITAN GENERAL HOSPITAL</div>
+              <div class="labsmart-subbrand">CLINICAL PATHOLOGY &amp; DIAGNOSTIC LABORATORY • NABL / JCI FORMAT</div>
+              <div class="labsmart-address">742 Healthcare Boulevard, Metro City • 24×7 Diagnostic Services • Hotline: (555) 911-0000</div>
             </div>
-            <div>
-              <span class="badge ${badgeClass}" style="font-size: 0.8rem; padding: 0.35rem 0.75rem;">
+            <div class="labsmart-status-block">
+              <span class="badge ${badgeClass}" style="font-size: 0.75rem; padding: 0.3rem 0.7rem;">
                 ${label.toUpperCase()}
               </span>
+              <div class="labsmart-ref-code">REF: ${this.escapeHtml(order.id)}</div>
             </div>
           </div>
 
-          <div class="form-grid" style="margin-bottom: 1.25rem; gap: 0.9rem;">
-            <div>
-              <div class="lab-report-label">Patient Name & MRN</div>
-              <div style="font-size: 0.98rem; font-weight: 800; color: var(--slate-900);">${this.escapeHtml(order.patient_name)}</div>
-              <div style="font-size: 0.8rem; color: var(--slate-500);">MRN: ${this.escapeHtml(order.patient_id)}</div>
+          <!-- Patient Demographics & Turnaround Timestamps -->
+          <div class="labsmart-meta-grid">
+            <div class="labsmart-meta-col">
+              <div class="labsmart-meta-row"><span>Patient Name</span><strong>${this.escapeHtml(order.patient_name)}</strong></div>
+              <div class="labsmart-meta-row"><span>Age / Gender</span><strong>${this.escapeHtml(ageSex)}</strong></div>
+              <div class="labsmart-meta-row"><span>Patient ID (UHID)</span><strong>${this.escapeHtml(order.patient_id)}</strong></div>
+              <div class="labsmart-meta-row"><span>Ref. By Doctor</span><strong>${this.escapeHtml(order.doctor_name || 'Self-Requested (Patient)')}</strong></div>
             </div>
-            <div>
-              <div class="lab-report-label">Diagnostic Assay</div>
-              <div style="font-size: 0.95rem; font-weight: 700; color: var(--slate-900);">${this.escapeHtml(order.test_name)}</div>
-              <div style="font-size: 0.8rem; color: var(--slate-500);">Order Ref: ${this.escapeHtml(order.id)}</div>
+            <div class="labsmart-meta-col">
+              <div class="labsmart-meta-row"><span>Sample / Order ID</span><strong>${this.escapeHtml(order.id)}</strong></div>
+              <div class="labsmart-meta-row"><span>Specimen Type</span><strong>${this.escapeHtml(specimen)} (${this.formatCollectionType(order.collection_type).replace(/^[^A-Za-z]+/, '')})</strong></div>
+              <div class="labsmart-meta-row"><span>Collected On</span><strong>${this.escapeHtml(collectedAt)}</strong></div>
+              <div class="labsmart-meta-row"><span>Reported On</span><strong>${this.escapeHtml(reportedAt)}</strong></div>
             </div>
-            <div>
-              <div class="lab-report-label">Booked Collection Slot</div>
-              <div style="font-size: 0.88rem; font-weight: 700; color: var(--slate-800);">📅 ${this.escapeHtml(slotDate)}</div>
-              <div style="font-size: 0.8rem; color: var(--slate-600);">🕒 ${this.escapeHtml(slotTime)} • ${this.formatCollectionType(order.collection_type)}</div>
+          </div>
+
+          <!-- Department Banner -->
+          <div class="labsmart-dept-banner">
+            <div class="labsmart-dept-name">${this.escapeHtml(department)}</div>
+            <div class="labsmart-panel-title">${this.escapeHtml(order.test_name)}</div>
+          </div>
+
+          <!-- Investigation Grid -->
+          ${params.length > 0 ? `
+            <div class="table-responsive" style="margin-bottom: 0.9rem;">
+              <table class="labsmart-table">
+                <thead>
+                  <tr>
+                    <th>Investigation / Parameter</th>
+                    <th style="width: 22%;">Result</th>
+                    <th style="width: 14%;">Unit</th>
+                    <th style="width: 28%;">Biological Ref. Interval</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${this.renderParameterRowsHtml(params)}
+                </tbody>
+              </table>
             </div>
-            <div>
-              <div class="lab-report-label">Requesting Physician</div>
-              <div style="font-size: 0.9rem; font-weight: 600; color: var(--slate-800);">${this.escapeHtml(order.doctor_name || 'Self-Requested (Patient)')}</div>
+            <div class="labsmart-legend">
+              <span><span class="labsmart-flag labsmart-flag-h">H</span> Above Reference Interval</span>
+              <span><span class="labsmart-flag labsmart-flag-l">L</span> Below Reference Interval</span>
             </div>
-            <div>
-              <div class="lab-report-label">Ordered / Completed</div>
-              <div style="font-size: 0.82rem; font-weight: 600; color: var(--slate-700); overflow-wrap: anywhere;">
-                ${this.escapeHtml(order.ordered_at || '—')}${order.completed_at ? ` / ${this.escapeHtml(order.completed_at)}` : ''}
+          ` : `
+            <div style="margin-bottom: 1rem;">
+              <div class="lab-report-label" style="margin-bottom: 0.35rem;">Observed Findings / Result Summary</div>
+              <div class="lab-report-findings">
+                ${order.result_value ? this.escapeHtml(order.result_value) : 'Sample scheduled or under laboratory examination. Findings will appear here once verified by the pathologist.'}
+              </div>
+              <div style="font-size: 0.78rem; color: var(--slate-500); margin-top: 0.4rem;">
+                <strong>Biological Ref. Interval:</strong> ${this.escapeHtml(order.normal_range || 'Standard reference parameters apply.')}
               </div>
             </div>
-          </div>
+          `}
 
-          <div style="margin-top: 1rem; border-top: 1px solid var(--border-color); padding-top: 1rem;">
-            <div class="lab-report-label" style="margin-bottom: 0.35rem;">Diagnostic Findings / Blood Report Results</div>
-            <div class="lab-report-findings">
-              ${order.result_value ? this.escapeHtml(order.result_value) : 'Sample scheduled or under laboratory examination. Findings will appear here under your patient name once verified.'}
+          ${order.result_value && params.length > 0 ? `
+            <div class="labsmart-summary-note">
+              <strong>Result Summary:</strong> ${this.escapeHtml(order.result_value)}
             </div>
-          </div>
+          ` : ''}
 
-          <div style="margin-top: 1rem;">
-            <div class="lab-report-label" style="margin-bottom: 0.3rem;">Normal Reference Range</div>
-            <div style="font-size: 0.85rem; color: var(--slate-600);">${this.escapeHtml(order.normal_range || 'Standard reference parameters apply.')}</div>
-          </div>
+          ${guide ? `
+            <div class="labsmart-guide-box">
+              <div class="labsmart-guide-title">${this.escapeHtml(guide.title)}</div>
+              <table class="labsmart-risk-table">
+                <thead>
+                  <tr>${guide.headers.map(h => `<th>${this.escapeHtml(h)}</th>`).join('')}</tr>
+                </thead>
+                <tbody>
+                  ${guide.rows.map(row => `<tr>${row.map(cell => `<td>${this.escapeHtml(cell)}</td>`).join('')}</tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          ` : ''}
 
-          ${order.report_file_name ? `
-            <div style="margin-top: 1rem;">
-              <div class="lab-report-label" style="margin-bottom: 0.35rem;">Attached Lab Report File</div>
-              <div class="lab-file-row">
-                <div>
-                  <div style="font-size: 0.85rem; font-weight: 700; color: var(--slate-800); overflow-wrap: anywhere;">📎 ${this.escapeHtml(order.report_file_name)}</div>
-                  <div style="font-size: 0.725rem; color: var(--slate-500);">
-                    ${order.report_file_size ? this.formatFileSize(order.report_file_size) : ''}${order.report_uploaded_by ? ` • Uploaded by ${this.escapeHtml(order.report_uploaded_by)}` : ''}
-                  </div>
-                </div>
-                <button type="button" class="btn btn-primary btn-sm no-print" onclick="LabView.downloadReport('${this.escapeHtml(order.id)}', '${this.escapeHtml(order.report_file_name)}')">
-                  ⬇️ Download File
-                </button>
-              </div>
+          ${interpretation ? `
+            <div class="labsmart-interp-box">
+              <div class="lab-report-label" style="margin-bottom: 0.25rem;">Clinical Interpretation</div>
+              <div>${this.escapeHtml(interpretation)}</div>
             </div>
           ` : ''}
 
           ${order.notes ? `
-            <div style="margin-top: 1rem;">
-              <div class="lab-report-label" style="margin-bottom: 0.3rem;">Clinical Notes / Preparation</div>
-              <div class="cell-wrap-break" style="font-size: 0.85rem; color: var(--slate-600);">${this.escapeHtml(order.notes)}</div>
+            <div class="labsmart-interp-box">
+              <div class="lab-report-label" style="margin-bottom: 0.25rem;">Laboratory Notes / Remarks</div>
+              <div>${this.escapeHtml(order.notes)}</div>
             </div>
           ` : ''}
+
+          ${order.report_file_name ? `
+            <div class="lab-file-row" style="margin-top: 0.9rem;">
+              <div>
+                <div style="font-size: 0.84rem; font-weight: 700; color: var(--slate-800); overflow-wrap: anywhere;">📎 Attached Source Report: ${this.escapeHtml(order.report_file_name)}</div>
+                <div style="font-size: 0.72rem; color: var(--slate-500);">
+                  ${order.report_file_size ? this.formatFileSize(order.report_file_size) : ''}${order.report_uploaded_by ? ` • Uploaded by ${this.escapeHtml(order.report_uploaded_by)}` : ''}
+                </div>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm no-print" onclick="LabView.downloadReport('${this.escapeHtml(order.id)}', '${this.escapeHtml(order.report_file_name)}')">
+                ⬇️ Download File
+              </button>
+            </div>
+          ` : ''}
+
+          <!-- Dual Signatory & Verification Footer -->
+          <div class="labsmart-sign-grid">
+            <div class="labsmart-sign-box">
+              <div class="labsmart-sign-line"></div>
+              <div class="labsmart-sign-name">${this.escapeHtml(technicianName)}</div>
+              <div class="labsmart-sign-role">Lab In-Charge (MLT / DMLT)</div>
+            </div>
+            <div class="labsmart-qr-box">
+              ${this.buildVerifyQrSvg(`${order.id}|${order.patient_id}|${order.completed_at || order.ordered_at || ''}`)}
+              <div class="labsmart-qr-caption">Verify: ${this.escapeHtml(order.id)}</div>
+            </div>
+            <div class="labsmart-sign-box">
+              <div class="labsmart-sign-line"></div>
+              <div class="labsmart-sign-name">${this.escapeHtml(pathologistName)}</div>
+              <div class="labsmart-sign-role">Consultant Pathologist (MD)</div>
+            </div>
+          </div>
+          <div class="labsmart-end-mark">*** End of Pathology Report ***</div>
         </div>
       </div>
       <div class="modal-footer modal-footer-stacked-mobile no-print">
         <button class="btn btn-secondary" onclick="App.closeActiveModal()">Close</button>
         ${order.report_file_name ? `
-          <button class="btn btn-secondary" onclick="LabView.downloadReport('${this.escapeHtml(order.id)}', '${this.escapeHtml(order.report_file_name)}')">⬇️ Download Report</button>
+          <button class="btn btn-secondary" onclick="LabView.downloadReport('${this.escapeHtml(order.id)}', '${this.escapeHtml(order.report_file_name)}')">⬇️ Download File</button>
         ` : ''}
         <button class="btn btn-secondary" onclick="window.print()">🖨️ Print / Save PDF</button>
         ${this.isClinician() ? `
           <button class="btn btn-primary" onclick="App.closeActiveModal(); LabView.openUploadReportModal('${this.escapeHtml(order.id)}')">
-            📤 Upload Report
+            📤 Edit / Upload Report
           </button>
         ` : ''}
       </div>
-    `);
+    `, { wide: true });
   },
 
   async openOrderModal(preselectedTestId = null) {
@@ -777,108 +1114,313 @@ const LabView = {
     }
   },
 
+  activeEditorOrderId: null,
+  activeEditorTemplate: null,
+
+  renderEditorRows(params) {
+    return (params || []).map((p, idx) => {
+      const flag = p.flag || this.computeLabFlag(p.value, p.min, p.max);
+      const badgeCls = flag === 'H' ? 'labsmart-flag-h' : flag === 'L' ? 'labsmart-flag-l' : flag === 'N' ? 'labsmart-flag-n' : '';
+      return `
+        <div class="labsmart-editor-row" data-param-idx="${idx}">
+          <input type="text" class="form-input labsmart-in-name" value="${this.escapeHtml(p.name || '')}" placeholder="Parameter name" data-group="${this.escapeHtml(p.group || 'Investigation Results')}" data-min="${p.min ?? ''}" data-max="${p.max ?? ''}">
+          <div class="labsmart-val-wrap">
+            <input type="text" class="form-input labsmart-in-val" value="${this.escapeHtml(p.value || '')}" placeholder="Observed value" oninput="LabView.onEditorValueInput(${idx})">
+            <span class="labsmart-flag ${badgeCls}" id="lab-flag-${idx}">${flag || '—'}</span>
+          </div>
+          <input type="text" class="form-input labsmart-in-unit" value="${this.escapeHtml(p.unit || '')}" placeholder="Unit">
+          <input type="text" class="form-input labsmart-in-ref" value="${this.escapeHtml(p.reference_range || '')}" placeholder="Normal range">
+          <button type="button" class="btn btn-secondary btn-sm labsmart-row-del" title="Remove row" onclick="LabView.removeEditorRow(this)">✕</button>
+        </div>
+      `;
+    }).join('');
+  },
+
+  onEditorValueInput(changedIdx) {
+    const container = document.getElementById('labsmart-editor-rows');
+    if (!container) return;
+    const rows = Array.from(container.querySelectorAll('.labsmart-editor-row'));
+    const readVal = (match) => {
+      const row = rows.find(r => (r.querySelector('.labsmart-in-name')?.value || '').toLowerCase().includes(match));
+      if (!row) return NaN;
+      return Number.parseFloat((row.querySelector('.labsmart-in-val')?.value || '').trim().replace(/,/g, ''));
+    };
+    const setVal = (match, val) => {
+      const row = rows.find(r => (r.querySelector('.labsmart-in-name')?.value || '').toLowerCase().includes(match));
+      if (!row) return;
+      const input = row.querySelector('.labsmart-in-val');
+      if (input) input.value = val;
+    };
+
+    const key = this.activeEditorTemplate?.template_key;
+    if (key === 'HBA1C') {
+      const hba1c = readVal('hba1c');
+      if (Number.isFinite(hba1c) && hba1c > 0) {
+        setVal('estimated average glucose', String(Math.round(28.7 * hba1c - 46.7)));
+      }
+    } else if (key === 'LIPID') {
+      const tc = readVal('total cholesterol');
+      const tg = readVal('triglycerides');
+      const hdl = readVal('hdl cholesterol');
+      const ldl = readVal('ldl cholesterol');
+      if (Number.isFinite(tg) && tg > 0) setVal('vldl', (tg / 5).toFixed(1));
+      if (Number.isFinite(tc) && Number.isFinite(hdl)) {
+        setVal('non-hdl', (tc - hdl).toFixed(1));
+        if (hdl > 0) setVal('total chol / hdl', (tc / hdl).toFixed(2));
+      }
+      if (Number.isFinite(ldl) && Number.isFinite(hdl) && hdl > 0) {
+        setVal('ldl / hdl', (ldl / hdl).toFixed(2));
+      }
+    }
+
+    rows.forEach((row) => {
+      const nameInput = row.querySelector('.labsmart-in-name');
+      const valInput = row.querySelector('.labsmart-in-val');
+      const flagEl = row.querySelector('.labsmart-flag');
+      if (!nameInput || !valInput || !flagEl) return;
+      const flag = this.computeLabFlag(valInput.value, nameInput.dataset.min, nameInput.dataset.max);
+      flagEl.className = `labsmart-flag ${flag === 'H' ? 'labsmart-flag-h' : flag === 'L' ? 'labsmart-flag-l' : flag === 'N' ? 'labsmart-flag-n' : ''}`;
+      flagEl.textContent = flag || '—';
+    });
+    void changedIdx;
+  },
+
+  addEditorRow() {
+    const container = document.getElementById('labsmart-editor-rows');
+    if (!container) return;
+    const idx = container.querySelectorAll('.labsmart-editor-row').length;
+    const wrapper = document.createElement('div');
+    wrapper.innerHTML = this.renderEditorRows([{ group: 'Additional Parameters', name: '', value: '', unit: '', reference_range: '', min: null, max: null, flag: '' }]).replaceAll('data-param-idx="0"', `data-param-idx="${idx}"`).replaceAll('id="lab-flag-0"', `id="lab-flag-${idx}"`).replaceAll('onEditorValueInput(0)', `onEditorValueInput(${idx})`);
+    container.appendChild(wrapper.firstElementChild);
+  },
+
+  removeEditorRow(btn) {
+    btn.closest('.labsmart-editor-row')?.remove();
+  },
+
+  resetEditorTemplate() {
+    const order = this.ordersList.find(o => o.id === this.activeEditorOrderId);
+    if (!order) return;
+    this.activeEditorTemplate = this.getTemplateForOrder(order);
+    const container = document.getElementById('labsmart-editor-rows');
+    if (container) {
+      container.innerHTML = this.renderEditorRows(this.activeEditorTemplate.parameters);
+    }
+    const interp = document.getElementById('lab-report-interp');
+    if (interp) interp.value = this.activeEditorTemplate.interpretation || '';
+  },
+
+  collectEditorPayload() {
+    const container = document.getElementById('labsmart-editor-rows');
+    if (!container) return null;
+    const parameters = Array.from(container.querySelectorAll('.labsmart-editor-row'))
+      .map(row => {
+        const nameEl = row.querySelector('.labsmart-in-name');
+        const val = (row.querySelector('.labsmart-in-val')?.value || '').trim();
+        const name = (nameEl?.value || '').trim();
+        const unit = (row.querySelector('.labsmart-in-unit')?.value || '').trim();
+        const reference_range = (row.querySelector('.labsmart-in-ref')?.value || '').trim();
+        const min = nameEl?.dataset.min !== '' && nameEl?.dataset.min !== undefined ? Number(nameEl.dataset.min) : null;
+        const max = nameEl?.dataset.max !== '' && nameEl?.dataset.max !== undefined ? Number(nameEl.dataset.max) : null;
+        const flag = this.computeLabFlag(val, min, max);
+        return {
+          group: nameEl?.dataset.group || 'Investigation Results',
+          name,
+          value: val,
+          unit,
+          reference_range,
+          min: Number.isFinite(min) ? min : null,
+          max: Number.isFinite(max) ? max : null,
+          flag
+        };
+      })
+      .filter(p => p.name && p.value);
+
+    if (!parameters.length) return null;
+
+    const base = this.activeEditorTemplate || {};
+    return {
+      template_key: base.template_key || 'CUSTOM',
+      department: (document.getElementById('lab-report-dept')?.value || base.department || 'PATHOLOGY & DIAGNOSTICS').trim(),
+      specimen: (document.getElementById('lab-report-specimen')?.value || base.specimen || 'Blood').trim(),
+      collected_at: (document.getElementById('lab-report-collected')?.value || '').trim(),
+      reported_at: new Date().toISOString().replace('T', ' ').substring(0, 19),
+      technician_name: (document.getElementById('lab-report-tech')?.value || '').trim(),
+      pathologist_name: (document.getElementById('lab-report-pathologist')?.value || '').trim(),
+      interpretation: (document.getElementById('lab-report-interp')?.value || '').trim(),
+      guide: base.guide || null,
+      parameters
+    };
+  },
+
   openUploadReportModal(orderId) {
     const order = this.ordersList.find(o => o.id === orderId);
     if (!order) return;
 
+    const saved = this.parseReportPayload(order);
+    const tpl = this.getTemplateForOrder(order);
+    this.activeEditorOrderId = order.id;
+    this.activeEditorTemplate = saved
+      ? { ...tpl, ...saved, guide: saved.guide || tpl.guide }
+      : tpl;
+
+    const paramsToEdit = (saved?.parameters && saved.parameters.length > 0)
+      ? saved.parameters
+      : tpl.parameters;
+    const defaultCollected = order.sample_collected_at || saved?.collected_at || (order.scheduled_date ? `${order.scheduled_date} ${order.time_slot || ''}`.trim() : new Date().toISOString().split('T')[0]);
+    const defaultTech = saved?.technician_name || order.report_uploaded_by || api.user?.name || 'Maya Lin, MLT';
+    const defaultPath = order.pathologist_name || saved?.pathologist_name || 'Dr. Arthur Vance, MD (Pathology)';
+    const defaultInterp = order.report_interpretation || saved?.interpretation || tpl.interpretation || '';
+
     App.showDynamicModal(`
       <div class="modal-header">
         <div>
-          <h3>Upload Patient Lab Report</h3>
-          <p class="modal-subtitle">Order ${this.escapeHtml(order.id)} • Attached to ${this.escapeHtml(order.patient_name)}</p>
+          <h3>Upload / Enter Labsmart Pathology Report</h3>
+          <p class="modal-subtitle">Order ${this.escapeHtml(order.id)} • Attached to ${this.escapeHtml(order.patient_name)} (${this.escapeHtml(order.patient_id)})</p>
         </div>
         <button class="modal-close-btn" aria-label="Close upload modal" onclick="App.closeActiveModal()">✕</button>
       </div>
       <form class="modal-form" onsubmit="LabView.submitUploadReport(event, '${this.escapeHtml(order.id)}')">
         <div class="modal-body register-patient-body">
           <div class="form-section-card">
-            <div class="form-section-heading">👤 Attached Patient Test Order</div>
-            <div style="font-size: 0.9rem; font-weight: 800; color: var(--slate-900);">
-              ${this.escapeHtml(order.patient_name)} <span style="color: var(--primary); font-weight: 700;">(${this.escapeHtml(order.patient_id)})</span>
+            <div class="form-section-heading">👤 Attached Patient &amp; Pathology Order</div>
+            <div class="patient-meta-grid" style="font-size: 0.82rem;">
+              <div><strong>Patient:</strong> ${this.escapeHtml(order.patient_name)} (${this.escapeHtml(order.patient_id)})</div>
+              <div><strong>Test:</strong> ${this.escapeHtml(order.test_name)}</div>
+              <div><strong>Referred By:</strong> 🩺 ${this.escapeHtml(order.doctor_name || 'Self-Requested (Patient)')}</div>
+              <div><strong>Age / Gender:</strong> ${this.escapeHtml([this.formatAgeFromDob(order.patient_dob), order.patient_gender].filter(Boolean).join(' / ') || 'N/A')}</div>
             </div>
-            <div style="font-size: 0.825rem; color: var(--slate-700); margin-top: 0.25rem;">
-              <strong>Test:</strong> ${this.escapeHtml(order.test_name)}
-            </div>
-            <div style="font-size: 0.8rem; color: var(--slate-700); margin-top: 0.2rem;">
-              <strong>Referred By:</strong> 🩺 ${this.escapeHtml(order.doctor_name || 'Self-Requested (Patient)')}
-            </div>
-            ${order.scheduled_date ? `
-              <div style="font-size: 0.775rem; color: var(--slate-500); margin-top: 0.2rem;">
-                📅 ${this.escapeHtml(order.scheduled_date)} • 🕒 ${this.escapeHtml(order.time_slot || 'Any Lab Hours')}
+          </div>
+
+          <div class="form-section-card">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.65rem;">
+              <div class="form-section-heading" style="margin-bottom: 0;">🧪 Structured Labsmart Report Parameters (${this.escapeHtml(this.activeEditorTemplate.department)})</div>
+              <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="LabView.addEditorRow()">➕ Add Parameter</button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="LabView.resetEditorTemplate()">↺ Reset Template</button>
               </div>
-            ` : ''}
+            </div>
+            <div class="labsmart-editor-head">
+              <span>Parameter</span>
+              <span>Observed Value &amp; Flag</span>
+              <span>Unit</span>
+              <span>Ref. Interval</span>
+              <span></span>
+            </div>
+            <div id="labsmart-editor-rows" class="labsmart-editor-rows">
+              ${this.renderEditorRows(paramsToEdit)}
+            </div>
+            <div style="font-size: 0.72rem; color: var(--slate-500); margin-top: 0.45rem;">
+              Tip: Leave blank rows empty (only filled rows appear on the printed report). High (<strong>H</strong>) / Low (<strong>L</strong>) flags, Lipid ratios, and HbA1c eAG auto-calculate.
+            </div>
+          </div>
+
+          <div class="form-section-card">
+            <div class="form-section-heading">🕒 Turnaround Time, Interpretation &amp; Signatories</div>
+            <div class="form-grid register-patient-grid" style="margin-bottom: 0.75rem;">
+              <div class="form-group" style="margin-bottom: 0;">
+                <label class="form-label" for="lab-report-dept">Department</label>
+                <input type="text" id="lab-report-dept" class="form-input" value="${this.escapeHtml(this.activeEditorTemplate.department || '')}">
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label class="form-label" for="lab-report-specimen">Specimen Type</label>
+                <input type="text" id="lab-report-specimen" class="form-input" value="${this.escapeHtml(this.activeEditorTemplate.specimen || '')}">
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label class="form-label" for="lab-report-collected">Sample Collected At</label>
+                <input type="text" id="lab-report-collected" class="form-input" value="${this.escapeHtml(defaultCollected)}" placeholder="YYYY-MM-DD HH:MM">
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label class="form-label" for="lab-report-tech">Lab In-Charge (MLT / DMLT)</label>
+                <input type="text" id="lab-report-tech" class="form-input" value="${this.escapeHtml(defaultTech)}">
+              </div>
+            </div>
+            <div class="form-group" style="margin-bottom: 0.75rem;">
+              <label class="form-label" for="lab-report-pathologist">Consultant Pathologist (MD Pathology)</label>
+              <input type="text" id="lab-report-pathologist" class="form-input" value="${this.escapeHtml(defaultPath)}">
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label" for="lab-report-interp">Clinical Interpretation</label>
+              <textarea id="lab-report-interp" class="form-textarea" rows="2" placeholder="Clinical correlation notes, guidelines, or risk interpretation...">${this.escapeHtml(defaultInterp)}</textarea>
+            </div>
           </div>
 
           <div class="form-group" style="margin-bottom: 0;">
-            <label class="form-label" for="lab-report-file">Attach Report File (PDF, PNG, JPG, TXT • max 5 MB) *</label>
+            <label class="form-label" for="lab-report-file">Attach Source Lab Report File (PDF, PNG, JPG, TXT • max 5 MB • optional if structured values entered)</label>
             <div class="lab-upload-zone">
-              <input type="file" id="lab-report-file" class="form-input" accept=".pdf,.png,.jpg,.jpeg,.txt" required>
+              <input type="file" id="lab-report-file" class="form-input" accept=".pdf,.png,.jpg,.jpeg,.txt">
               ${order.report_file_name ? `
                 <div style="font-size: 0.75rem; color: var(--slate-600); margin-top: 0.45rem;">
-                  Current file: <strong>${this.escapeHtml(order.report_file_name)}</strong> (uploading replaces it)
+                  Current file: <strong>${this.escapeHtml(order.report_file_name)}</strong> (uploading a new file replaces it)
                 </div>
               ` : ''}
             </div>
           </div>
 
           <div class="form-group" style="margin-bottom: 0;">
-            <label class="form-label" for="lab-report-result">Result Summary / Key Blood Values</label>
-            <textarea id="lab-report-result" class="form-textarea" rows="3" placeholder="e.g. Hemoglobin: 13.8 g/dL, WBC: 6.8 K/uL, Platelets: 245 K/uL">${this.escapeHtml(order.result_value || '')}</textarea>
+            <label class="form-label" for="lab-report-result">Result Summary (auto-generated from values if left blank)</label>
+            <textarea id="lab-report-result" class="form-textarea" rows="2" placeholder="Optional short summary shown on dashboard cards">${this.escapeHtml(order.result_value || '')}</textarea>
           </div>
 
           <div class="form-group" style="margin-bottom: 0;">
-            <label class="form-label" for="lab-report-notes">Pathologist / Lab Tech Notes</label>
-            <textarea id="lab-report-notes" class="form-textarea" rows="2" placeholder="Sample verified, reference flags, or instructions">${this.escapeHtml(order.notes || '')}</textarea>
+            <label class="form-label" for="lab-report-notes">Laboratory Remarks / Preparation Notes</label>
+            <textarea id="lab-report-notes" class="form-textarea" rows="2" placeholder="Sample quality, fasting status, or flags">${this.escapeHtml(order.notes || '')}</textarea>
           </div>
 
           <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.825rem; font-weight: 600; color: var(--slate-700); cursor: pointer;">
             <input type="checkbox" id="lab-report-complete" checked style="width: 18px; height: 18px;">
-            Mark as <strong>Report Ready</strong> & publish immediately to patient's Laboratory section
+            Mark as <strong>Report Ready</strong> &amp; publish immediately to patient's &amp; doctor's views
           </label>
         </div>
         <div class="modal-footer modal-footer-stacked-mobile">
           <button type="button" class="btn btn-secondary" onclick="App.closeActiveModal()">Cancel</button>
-          <button type="submit" id="lab-upload-submit-btn" class="btn btn-primary">📤 Upload & Attach Report</button>
+          <button type="submit" id="lab-upload-submit-btn" class="btn btn-primary">💾 Save Labsmart Report</button>
         </div>
       </form>
-    `);
+    `, { wide: true });
   },
 
   async submitUploadReport(e, orderId) {
     e.preventDefault();
     const fileInput = document.getElementById('lab-report-file');
-    const file = fileInput?.files?.[0];
-    if (!file) {
-      showToast('Please select a report file to upload', 'warning');
+    const file = fileInput?.files?.[0] || null;
+    const payloadObj = this.collectEditorPayload();
+
+    if (!file && !payloadObj) {
+      showToast('Enter at least one structured pathology parameter or attach a report file', 'warning');
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
+    if (file && file.size > 5 * 1024 * 1024) {
       showToast('Report file must be 5 MB or smaller', 'warning');
       return;
     }
 
     const formData = new FormData();
-    formData.append('file', file);
+    if (file) formData.append('file', file);
+    if (payloadObj) formData.append('report_payload', JSON.stringify(payloadObj));
     formData.append('result_value', document.getElementById('lab-report-result')?.value || '');
     formData.append('notes', document.getElementById('lab-report-notes')?.value || '');
+    formData.append('sample_collected_at', document.getElementById('lab-report-collected')?.value || '');
+    formData.append('pathologist_name', document.getElementById('lab-report-pathologist')?.value || '');
+    formData.append('report_interpretation', document.getElementById('lab-report-interp')?.value || '');
     formData.append('mark_completed', String(document.getElementById('lab-report-complete')?.checked !== false));
 
     const btn = document.getElementById('lab-upload-submit-btn');
     if (btn) {
       btn.disabled = true;
-      btn.innerText = 'Uploading report...';
+      btn.innerText = 'Saving report...';
     }
 
     try {
       await api.lab.uploadReport(orderId, formData);
-      showToast('Lab report uploaded and attached to patient profile!', 'success');
+      showToast('Labsmart pathology report saved and published!', 'success');
       App.closeActiveModal();
       App.navigate('lab');
     } catch (err) {
       showToast(err.message, 'error');
       if (btn) {
         btn.disabled = false;
-        btn.innerText = '📤 Upload & Attach Report';
+        btn.innerText = '💾 Save Labsmart Report';
       }
     }
   },

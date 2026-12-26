@@ -5,8 +5,11 @@ import com.hospital.management.security.AuthUser;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -32,6 +35,18 @@ public class LabService {
     private static final String NOT_FOUND_SUFFIX = "' not found";
     private static final String DATE_PATTERN = "\\d{4}-\\d{2}-\\d{2}";
     private static final long MAX_REPORT_BYTES = 5L * 1024 * 1024;
+    private static final int MAX_REPORT_PAYLOAD_BYTES = 65_536;
+    private static final String ORDER_SELECT_SQL = """
+            SELECT o.*,
+                   p.date_of_birth AS patient_dob,
+                   p.gender AS patient_gender,
+                   t.code AS test_code,
+                   t.category AS test_category,
+                   t.sample_type AS sample_type
+            FROM lab_orders o
+            LEFT JOIN patients p ON p.id = o.patient_id
+            LEFT JOIN lab_tests t ON t.id = o.test_id
+            """;
     private static final Map<String, String> ALLOWED_REPORT_TYPES = Map.of(
             ".pdf", "application/pdf",
             ".png", "image/png",
@@ -45,11 +60,13 @@ public class LabService {
     private final JdbcTemplate jdbc;
     private final AuditService audit;
     private final EntityLookupService lookup;
+    private final ObjectMapper objectMapper;
 
-    public LabService(JdbcTemplate jdbc, AuditService audit, EntityLookupService lookup) {
+    public LabService(JdbcTemplate jdbc, AuditService audit, EntityLookupService lookup, ObjectMapper objectMapper) {
         this.jdbc = jdbc;
         this.audit = audit;
         this.lookup = lookup;
+        this.objectMapper = objectMapper;
     }
 
     public List<Map<String, Object>> getAllTests() {
@@ -90,21 +107,21 @@ public class LabService {
     }
 
     public List<Map<String, Object>> getAllOrders(Map<String, String> filters) {
-        StringBuilder sql = new StringBuilder("SELECT * FROM lab_orders WHERE 1=1");
+        StringBuilder sql = new StringBuilder(ORDER_SELECT_SQL).append(" WHERE 1=1");
         List<Object> params = new ArrayList<>();
 
-        HelperUtil.addEq(sql, params, KEY_PATIENT_ID, filters.get(KEY_PATIENT_ID));
-        HelperUtil.addEq(sql, params, KEY_DOCTOR_ID, filters.get(KEY_DOCTOR_ID));
-        HelperUtil.addEq(sql, params, KEY_STATUS, filters.get(KEY_STATUS));
-        HelperUtil.addEq(sql, params, KEY_SCHEDULED_DATE, filters.get(KEY_SCHEDULED_DATE));
-        HelperUtil.addSearch(sql, params, filters.get("search"), "patient_name", "test_name", "id");
+        HelperUtil.addEq(sql, params, "o." + KEY_PATIENT_ID, filters.get(KEY_PATIENT_ID));
+        HelperUtil.addEq(sql, params, "o." + KEY_DOCTOR_ID, filters.get(KEY_DOCTOR_ID));
+        HelperUtil.addEq(sql, params, "o." + KEY_STATUS, filters.get(KEY_STATUS));
+        HelperUtil.addEq(sql, params, "o." + KEY_SCHEDULED_DATE, filters.get(KEY_SCHEDULED_DATE));
+        HelperUtil.addSearch(sql, params, filters.get("search"), "o.patient_name", "o.test_name", "o.id");
 
-        sql.append(" ORDER BY ordered_at DESC");
+        sql.append(" ORDER BY o.ordered_at DESC");
         return jdbc.queryForList(sql.toString(), params.toArray());
     }
 
     public Map<String, Object> getOrderById(String id) {
-        List<Map<String, Object>> list = jdbc.queryForList("SELECT * FROM lab_orders WHERE id = ?", id);
+        List<Map<String, Object>> list = jdbc.queryForList(ORDER_SELECT_SQL + " WHERE o.id = ?", id);
         if (list.isEmpty()) throw new ApiException(404, "Lab order '" + id + NOT_FOUND_SUFFIX);
         return list.get(0);
     }
@@ -194,8 +211,35 @@ public class LabService {
         String notesVal = HelperUtil.str(data, KEY_NOTES, "");
         String finalNotes = !notesVal.isEmpty() ? notesVal : HelperUtil.strOrNull(order, KEY_NOTES);
 
-        jdbc.update("UPDATE lab_orders SET status = ?, result_value = ?, notes = ?, completed_at = ? WHERE id = ?",
-                status, finalResult, finalNotes, completedAt, id);
+        String rawPayload = HelperUtil.strOrNull(data, "report_payload");
+        String finalPayload = !HelperUtil.isBlank(rawPayload)
+                ? normalizeReportPayload(rawPayload)
+                : HelperUtil.strOrNull(order, "report_payload");
+        String collectedAtVal = HelperUtil.strOrNull(data, "sample_collected_at");
+        String finalCollectedAt = !HelperUtil.isBlank(collectedAtVal)
+                ? collectedAtVal.trim()
+                : HelperUtil.strOrNull(order, "sample_collected_at");
+        String pathNameVal = HelperUtil.strOrNull(data, "pathologist_name");
+        String finalPathName = !HelperUtil.isBlank(pathNameVal)
+                ? pathNameVal.trim()
+                : HelperUtil.strOrNull(order, "pathologist_name");
+        String interpVal = HelperUtil.strOrNull(data, "report_interpretation");
+        String finalInterp = !HelperUtil.isBlank(interpVal)
+                ? interpVal.trim()
+                : HelperUtil.strOrNull(order, "report_interpretation");
+
+        if (HelperUtil.isBlank(finalResult) && !HelperUtil.isBlank(finalPayload)) {
+            finalResult = summarizeReportPayload(finalPayload);
+        }
+
+        jdbc.update("""
+                UPDATE lab_orders
+                SET status = ?, result_value = ?, notes = ?, completed_at = ?,
+                    report_payload = ?, sample_collected_at = ?, pathologist_name = ?, report_interpretation = ?
+                WHERE id = ?
+                """,
+                status, finalResult, finalNotes, completedAt,
+                finalPayload, finalCollectedAt, finalPathName, finalInterp, id);
 
         audit.log(user, "LAB_ORDER_STATUS_CHANGED", "lab", LAB_ORDER_PREFIX + id + " status updated to " + status);
 
@@ -211,31 +255,64 @@ public class LabService {
             MultipartFile file,
             String resultValue,
             String notes,
+            String reportPayload,
+            String sampleCollectedAt,
+            String pathologistName,
+            String reportInterpretation,
             boolean markCompleted,
             AuthUser user
     ) {
-        if (file == null || file.isEmpty()) {
-            throw new ApiException("Please choose a lab report file to upload");
-        }
-        if (file.getSize() > MAX_REPORT_BYTES) {
-            throw new ApiException("Report file exceeds maximum size of 5 MB");
+        boolean hasFile = file != null && !file.isEmpty();
+        boolean hasPayload = !HelperUtil.isBlank(reportPayload);
+        if (!hasFile && !hasPayload) {
+            throw new ApiException("Please upload a report file (PDF, PNG, JPG, TXT) or enter structured pathology report values");
         }
         Map<String, Object> order = getOrderById(id);
-        String sanitizedName = sanitizeFileName(file.getOriginalFilename());
-        String contentType = resolveValidatedContentType(sanitizedName, file);
-        byte[] bytes = readReportBytes(file);
-        validateMagicBytes(sanitizedName, bytes);
-
         String now = HelperUtil.nowUtc();
         String uploader = user != null ? user.name() : "Laboratory Staff";
-        jdbc.update("DELETE FROM lab_report_files WHERE order_id = ?", id);
-        jdbc.update("""
-                INSERT INTO lab_report_files (order_id, patient_id, file_name, content_type, file_size, file_data, uploaded_by, uploaded_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """, id, order.get(KEY_PATIENT_ID), sanitizedName, contentType, (long) bytes.length, bytes, uploader, now);
 
+        String sanitizedName = HelperUtil.strOrNull(order, "report_file_name");
+        String contentType = HelperUtil.strOrNull(order, "report_content_type");
+        Object fileSize = order.get("report_file_size");
+        String uploadedAt = HelperUtil.strOrNull(order, "report_uploaded_at");
+        String uploadedBy = HelperUtil.strOrNull(order, "report_uploaded_by");
+
+        if (hasFile) {
+            if (file.getSize() > MAX_REPORT_BYTES) {
+                throw new ApiException("Report file exceeds maximum size of 5 MB");
+            }
+            sanitizedName = sanitizeFileName(file.getOriginalFilename());
+            contentType = resolveValidatedContentType(sanitizedName, file);
+            byte[] bytes = readReportBytes(file);
+            validateMagicBytes(sanitizedName, bytes);
+            fileSize = (long) bytes.length;
+            uploadedAt = now;
+            uploadedBy = uploader;
+
+            jdbc.update("DELETE FROM lab_report_files WHERE order_id = ?", id);
+            jdbc.update("""
+                    INSERT INTO lab_report_files (order_id, patient_id, file_name, content_type, file_size, file_data, uploaded_by, uploaded_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """, id, order.get(KEY_PATIENT_ID), sanitizedName, contentType, (long) bytes.length, bytes, uploader, now);
+        }
+
+        String finalPayload = hasPayload
+                ? normalizeReportPayload(reportPayload)
+                : HelperUtil.strOrNull(order, "report_payload");
         String finalResult = !HelperUtil.isBlank(resultValue) ? resultValue.trim() : HelperUtil.strOrNull(order, "result_value");
+        if (HelperUtil.isBlank(finalResult) && !HelperUtil.isBlank(finalPayload)) {
+            finalResult = summarizeReportPayload(finalPayload);
+        }
         String finalNotes = !HelperUtil.isBlank(notes) ? notes.trim() : HelperUtil.strOrNull(order, KEY_NOTES);
+        String finalCollectedAt = !HelperUtil.isBlank(sampleCollectedAt)
+                ? sampleCollectedAt.trim()
+                : HelperUtil.strOrNull(order, "sample_collected_at");
+        String finalPathName = !HelperUtil.isBlank(pathologistName)
+                ? pathologistName.trim()
+                : HelperUtil.strOrNull(order, "pathologist_name");
+        String finalInterp = !HelperUtil.isBlank(reportInterpretation)
+                ? reportInterpretation.trim()
+                : HelperUtil.strOrNull(order, "report_interpretation");
         String nextStatus = markCompleted ? STATUS_COMPLETED : HelperUtil.str(order, KEY_STATUS, "in_analysis");
         String completedAt = markCompleted ? now : HelperUtil.strOrNull(order, "completed_at");
 
@@ -243,13 +320,17 @@ public class LabService {
                 UPDATE lab_orders
                 SET status = ?, result_value = ?, notes = ?, completed_at = ?,
                     report_file_name = ?, report_content_type = ?, report_file_size = ?,
-                    report_uploaded_at = ?, report_uploaded_by = ?
+                    report_uploaded_at = ?, report_uploaded_by = ?,
+                    report_payload = ?, sample_collected_at = ?, pathologist_name = ?, report_interpretation = ?
                 WHERE id = ?
                 """, nextStatus, finalResult, finalNotes, completedAt,
-                sanitizedName, contentType, (long) bytes.length, now, uploader, id);
+                sanitizedName, contentType, fileSize, uploadedAt, uploadedBy,
+                finalPayload, finalCollectedAt, finalPathName, finalInterp, id);
 
-        audit.log(user, "LAB_REPORT_UPLOADED", "lab",
-                "Report file '" + sanitizedName + "' uploaded for " + order.get("patient_name") + " (" + id + ")");
+        String actionDetail = hasFile
+                ? "Report file '" + sanitizedName + "' uploaded for " + order.get("patient_name") + " (" + id + ")"
+                : "Structured pathology report saved for " + order.get("patient_name") + " (" + id + ")";
+        audit.log(user, "LAB_REPORT_UPLOADED", "lab", actionDetail);
 
         if (markCompleted) {
             String summary = !HelperUtil.isBlank(finalResult) ? finalResult : "Uploaded report file: " + sanitizedName;
@@ -257,6 +338,56 @@ public class LabService {
         }
 
         return getOrderById(id);
+    }
+
+    private String normalizeReportPayload(String rawPayload) {
+        String trimmed = rawPayload.trim();
+        if (trimmed.getBytes(StandardCharsets.UTF_8).length > MAX_REPORT_PAYLOAD_BYTES) {
+            throw new ApiException("Structured report payload exceeds maximum size of 64 KB");
+        }
+        try {
+            Map<String, Object> parsed = objectMapper.readValue(trimmed, new TypeReference<>() {});
+            if (parsed == null) {
+                throw new ApiException("Structured report payload cannot be null");
+            }
+            return objectMapper.writeValueAsString(parsed);
+        } catch (ApiException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new ApiException("Invalid structured pathology report JSON payload");
+        }
+    }
+
+    private String summarizeReportPayload(String normalizedJson) {
+        try {
+            Map<String, Object> parsed = objectMapper.readValue(normalizedJson, new TypeReference<>() {});
+            Object rawParams = parsed.get("parameters");
+            if (!(rawParams instanceof List<?> params) || params.isEmpty()) {
+                return null;
+            }
+            List<String> parts = new ArrayList<>();
+            for (Object item : params) {
+                if (!(item instanceof Map<?, ?> row)) {
+                    continue;
+                }
+                Object name = row.get("name");
+                Object value = row.get("value");
+                if (name == null || value == null || String.valueOf(value).isBlank()) {
+                    continue;
+                }
+                Object unit = row.get("unit");
+                Object flag = row.get("flag");
+                String flagSuffix = flag != null && ("H".equals(flag) || "L".equals(flag)) ? " [" + flag + "]" : "";
+                String unitSuffix = unit != null && !String.valueOf(unit).isBlank() ? " " + unit : "";
+                parts.add(name + ": " + value + unitSuffix + flagSuffix);
+                if (parts.size() >= 6) {
+                    break;
+                }
+            }
+            return parts.isEmpty() ? null : String.join(", ", parts);
+        } catch (Exception ex) {
+            return null;
+        }
     }
 
     public LabReportFile getReportFile(String id) {

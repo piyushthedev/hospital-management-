@@ -498,6 +498,34 @@ class HospitalApiCoverageTests {
         mockMvc.perform(get("/api/lab/orders/LBO-102/report")
                         .header("Authorization", "Bearer " + patientToken))
                 .andExpect(status().isForbidden());
+
+        // 6. Structured Labsmart pathology report without file succeeds & enriches demographics
+        String structuredPayload = "{\"department\":\"BIOCHEMISTRY\",\"specimen\":\"Fasting Serum\",\"parameters\":[{\"group\":\"Lipid Profile\",\"name\":\"Total Cholesterol\",\"value\":\"228\",\"unit\":\"mg/dL\",\"reference_range\":\"< 200\",\"max\":200,\"flag\":\"H\"}]}";
+        mockMvc.perform(multipart("/api/lab/orders/LBO-101/report")
+                        .param("report_payload", structuredPayload)
+                        .param("sample_collected_at", "2026-12-27 08:15")
+                        .param("pathologist_name", "Dr. Arthur Vance, MD")
+                        .param("report_interpretation", "Borderline elevated total cholesterol")
+                        .param("mark_completed", "true")
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .header("Authorization", "Bearer " + labToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("completed"))
+                .andExpect(jsonPath("$.data.pathologist_name").value("Dr. Arthur Vance, MD"))
+                .andExpect(jsonPath("$.data.patient_gender").value("Female"))
+                .andExpect(jsonPath("$.data.report_file_name").value("blood_panel.pdf"));
+
+        // 7. Invalid JSON payload or empty submission (no file and no payload) rejected
+        mockMvc.perform(multipart("/api/lab/orders/LBO-101/report")
+                        .param("report_payload", "{invalid-json")
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .header("Authorization", "Bearer " + labToken))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(multipart("/api/lab/orders/LBO-101/report")
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .header("Authorization", "Bearer " + labToken))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
