@@ -333,7 +333,13 @@ class ApiClient {
     getPrescriptionById: (id) => this.request(`/pharmacy/prescriptions/${id}`),
     createPrescription: (data) => this.request('/pharmacy/prescriptions', { method: 'POST', body: JSON.stringify(data) }),
     dispensePrescription: (id) => this.request(`/pharmacy/prescriptions/${id}/dispense`, { method: 'POST' }),
-    cancelPrescription: (id, reason) => this.request(`/pharmacy/prescriptions/${id}/cancel`, { method: 'PUT', body: JSON.stringify({ reason }) })
+    cancelPrescription: (id, reason) => this.request(`/pharmacy/prescriptions/${id}/cancel`, { method: 'PUT', body: JSON.stringify({ reason }) }),
+    getAllBills: (params = {}) => {
+      const qs = new URLSearchParams(params).toString();
+      return this.request(`/pharmacy/bills${qs ? `?${qs}` : ''}`);
+    },
+    getBillById: (id) => this.request(`/pharmacy/bills/${id}`),
+    createBill: (data) => this.request('/pharmacy/bills', { method: 'POST', body: JSON.stringify(data) })
   };
 }
 

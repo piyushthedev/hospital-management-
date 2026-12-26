@@ -4301,6 +4301,151 @@ img, svg, video, canvas {
   .labsmart-table {
     min-width: 0 !important;
   }
+
+  .printable-pharmacy-receipt,
+  .printable-pharmacy-receipt * {
+    visibility: visible !important;
+  }
+
+  .printable-pharmacy-receipt {
+    position: fixed !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    border: none !important;
+    padding: 0 !important;
+  }
+}
+
+/* Pharmacy Box Inventory, Billing POS & Printable Receipt */
+.pharm-box-pill {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #0f4c81;
+  background: #e0f2fe;
+  border: 1px solid #bae6fd;
+  border-radius: 6px;
+  padding: 0.14rem 0.5rem;
+}
+
+.pharm-calc-note {
+  margin-top: 0.75rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: 8px;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  font-size: 0.8rem;
+  color: #0c4a6e;
+}
+
+.pharm-bill-head {
+  display: grid;
+  grid-template-columns: 2.2fr 0.75fr 0.6fr 1fr 36px;
+  gap: 0.45rem;
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--slate-500);
+  padding: 0 0.15rem 0.35rem;
+}
+
+.pharm-bill-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.pharm-bill-row {
+  display: grid;
+  grid-template-columns: 2.2fr 0.75fr 0.6fr 1fr 36px;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.pharm-line-total {
+  font-size: 0.82rem;
+  text-align: right;
+  padding-right: 0.25rem;
+  color: var(--slate-900);
+}
+
+.pharm-bill-summary {
+  background: var(--slate-50);
+  border: 1px solid var(--slate-200);
+  border-radius: 8px;
+  padding: 0.7rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.84rem;
+}
+
+.pharm-bill-summary > div,
+.pharm-receipt-totals > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.pharm-bill-summary > div.is-grand,
+.pharm-receipt-totals > div.is-grand {
+  border-top: 1.5px solid #cbd5e1;
+  border-bottom: 1.5px solid #cbd5e1;
+  padding: 0.4rem 0;
+  margin: 0.2rem 0;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #0f4c81;
+}
+
+.printable-pharmacy-receipt {
+  border: 1.5px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 1.4rem 1.5rem;
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.pharm-receipt-totals {
+  margin-left: auto;
+  max-width: 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.84rem;
+  padding: 0.75rem 0.9rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+@media (max-width: 768px) {
+  .pharm-bill-head {
+    display: none;
+  }
+
+  .pharm-bill-row {
+    grid-template-columns: 1fr 1fr;
+    padding: 0.65rem;
+    background: var(--slate-50);
+    border: 1px solid var(--slate-200);
+    border-radius: 8px;
+  }
+
+  .pharm-line-med {
+    grid-column: 1 / -1;
+  }
+
+  .pharm-line-total {
+    text-align: left;
+  }
+
+  .pharm-receipt-totals {
+    max-width: 100%;
+  }
 }
 
 

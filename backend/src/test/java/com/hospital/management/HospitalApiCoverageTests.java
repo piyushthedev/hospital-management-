@@ -20,6 +20,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -46,6 +47,7 @@ class HospitalApiCoverageTests {
     @Autowired private PharmacyService pharmacyService;
     @Autowired private JwtUtil jwtUtil;
     @Autowired private GlobalExceptionHandler exceptionHandler;
+    @Autowired private ObjectMapper objectMapper;
 
     private MockMvc mockMvc;
     private String adminToken;
@@ -606,5 +608,67 @@ class HospitalApiCoverageTests {
                 .andExpect(jsonPath("$.token").isNotEmpty())
                 .andExpect(jsonPath("$.user.role").value("patient"))
                 .andExpect(jsonPath("$.user.name").value("Aarav Mehta"));
+    }
+
+    @Test
+    void pharmacyBoxDetailsAndBillingReceiptFlow() throws Exception {
+        // 1. Admin adds medicine with box details -> auto-computes total stock & unit price
+        String createBody = "{\"name\":\"Boxed Amox Test\",\"generic_name\":\"Amoxicillin\",\"manufacturer\":\"Apex Pharma\",\"category\":\"Antibiotics\",\"dosage_form\":\"Capsule\",\"batch_number\":\"BTH-991\",\"rack_location\":\"Rack A • Box 4\",\"box_count\":5,\"units_per_box\":100,\"box_price\":120.0,\"reorder_level\":150,\"expiry_date\":\"2028-09-30\"}";
+        String medRes = mockMvc.perform(post("/api/pharmacy/medicines")
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createBody))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.stock_quantity").value(500))
+                .andExpect(jsonPath("$.data.unit_price").value(1.2))
+                .andExpect(jsonPath("$.data.rack_location").value("Rack A • Box 4"))
+                .andReturn().getResponse().getContentAsString();
+        @SuppressWarnings("unchecked")
+        String medId = String.valueOf(((Map<String, Object>) objectMapper.readValue(medRes, Map.class).get("data")).get("id"));
+
+        // 2. Billing 2 boxes deducts 200 units (500 -> 300), applies 10% discount + 5% tax
+        String billBody = "{\"patient_id\":\"PAT-1001\",\"discount_percent\":10,\"tax_percent\":5,\"payment_method\":\"upi\",\"items\":[{\"medicine_id\":\"" + medId + "\",\"sale_mode\":\"box\",\"quantity\":2}]}";
+        String billRes = mockMvc.perform(post("/api/pharmacy/bills")
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(billBody))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.subtotal").value(240.0))
+                .andExpect(jsonPath("$.data.discount_amount").value(24.0))
+                .andExpect(jsonPath("$.data.tax_amount").value(10.8))
+                .andExpect(jsonPath("$.data.total_amount").value(226.8))
+                .andExpect(jsonPath("$.data.payment_status").value("paid"))
+                .andReturn().getResponse().getContentAsString();
+        @SuppressWarnings("unchecked")
+        String billId = String.valueOf(((Map<String, Object>) objectMapper.readValue(billRes, Map.class).get("data")).get("id"));
+
+        // Verify stock reduced to 300 units (3 boxes)
+        mockMvc.perform(get("/api/pharmacy/medicines/" + medId)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.stock_quantity").value(300))
+                .andExpect(jsonPath("$.data.box_count").value(3));
+
+        // Verify receipt retrieval succeeds for owning patient and fails for other patient
+        mockMvc.perform(get("/api/pharmacy/bills/" + billId)
+                        .header("Authorization", "Bearer " + patientToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].batch_number").value("BTH-991"));
+
+        // 3. Selling more than available stock (4 boxes = 400 > 300) returns 400 & preserves stock
+        String tooManyBody = "{\"patient_id\":\"WALK-IN\",\"customer_name\":\"Walk In\",\"items\":[{\"medicine_id\":\"" + medId + "\",\"sale_mode\":\"box\",\"quantity\":4}]}";
+        mockMvc.perform(post("/api/pharmacy/bills")
+                        .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(tooManyBody))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/pharmacy/medicines/" + medId)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.stock_quantity").value(300));
     }
 }

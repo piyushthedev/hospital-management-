@@ -473,7 +473,38 @@ public class DatabaseInitializer {
                   stock_quantity INTEGER NOT NULL DEFAULT 0,
                   reorder_level INTEGER NOT NULL DEFAULT 20,
                   expiry_date VARCHAR(64),
+                  batch_number VARCHAR(64),
+                  manufacturer VARCHAR(255),
+                  rack_location VARCHAR(64),
+                  box_count INTEGER DEFAULT 0,
+                  units_per_box INTEGER DEFAULT 1,
+                  box_price DOUBLE PRECISION DEFAULT 0.0,
                   status VARCHAR(64) DEFAULT 'in_stock',
+                  created_at VARCHAR(64)
+                )""");
+
+        ensureMedicineBoxColumns();
+
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS pharmacy_bills (
+                  id VARCHAR(128) PRIMARY KEY,
+                  invoice_id VARCHAR(128) NOT NULL,
+                  patient_id VARCHAR(128) NOT NULL,
+                  patient_name VARCHAR(255) NOT NULL,
+                  customer_phone VARCHAR(64),
+                  prescription_id VARCHAR(128),
+                  items_json TEXT NOT NULL,
+                  subtotal DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+                  discount_percent DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+                  discount_amount DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+                  tax_percent DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+                  tax_amount DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+                  total_amount DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+                  paid_amount DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+                  payment_method VARCHAR(64) DEFAULT 'cash',
+                  payment_status VARCHAR(64) DEFAULT 'paid',
+                  billed_by VARCHAR(255),
+                  notes TEXT,
                   created_at VARCHAR(64)
                 )""");
 
@@ -557,6 +588,17 @@ public class DatabaseInitializer {
         jdbc.execute("CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs (created_at)");
         jdbc.execute("CREATE INDEX IF NOT EXISTS idx_otp_codes_email_consumed ON otp_codes (email, consumed)");
         jdbc.execute("CREATE INDEX IF NOT EXISTS idx_users_role ON users (role)");
+        jdbc.execute("CREATE INDEX IF NOT EXISTS idx_pharmacy_bills_patient ON pharmacy_bills (patient_id)");
+        jdbc.execute("CREATE INDEX IF NOT EXISTS idx_pharmacy_bills_created_at ON pharmacy_bills (created_at)");
+    }
+
+    private void ensureMedicineBoxColumns() {
+        jdbc.execute("ALTER TABLE medicines ADD COLUMN IF NOT EXISTS batch_number VARCHAR(64)");
+        jdbc.execute("ALTER TABLE medicines ADD COLUMN IF NOT EXISTS manufacturer VARCHAR(255)");
+        jdbc.execute("ALTER TABLE medicines ADD COLUMN IF NOT EXISTS rack_location VARCHAR(64)");
+        jdbc.execute("ALTER TABLE medicines ADD COLUMN IF NOT EXISTS box_count INTEGER DEFAULT 0");
+        jdbc.execute("ALTER TABLE medicines ADD COLUMN IF NOT EXISTS units_per_box INTEGER DEFAULT 1");
+        jdbc.execute("ALTER TABLE medicines ADD COLUMN IF NOT EXISTS box_price DOUBLE PRECISION DEFAULT 0.0");
     }
 
     private void ensureUserPasswordColumns() {

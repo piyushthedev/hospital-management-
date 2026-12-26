@@ -85,4 +85,27 @@ public class PharmacyController {
         String reason = body != null ? HelperUtil.str(body, "reason", "") : "";
         return ApiResponseUtil.ok(pharmacyService.cancelPrescription(id, reason, AuthUser.fromRequest(req)));
     }
+
+    @GetMapping("/bills")
+    public Map<String, Object> getAllBills(HttpServletRequest req, @RequestParam Map<String, String> params) {
+        Map<String, String> filters = ApiResponseUtil.scopeFiltersToPatient(jdbc, AuthUser.fromRequest(req), params);
+        return ApiResponseUtil.okList(pharmacyService.getAllBills(filters));
+    }
+
+    @GetMapping("/bills/{id}")
+    public Map<String, Object> getBillById(HttpServletRequest req, @PathVariable String id) {
+        Map<String, Object> bill = pharmacyService.getBillById(id);
+        ApiResponseUtil.assertPatientOwnsRecord(jdbc, AuthUser.fromRequest(req),
+                bill.get(ApiResponseUtil.KEY_PATIENT_ID), "Access denied to another patient's pharmacy bill");
+        return ApiResponseUtil.ok(bill);
+    }
+
+    @PostMapping("/bills")
+    @RequireRole({"admin", "staff", "accountant"})
+    public ResponseEntity<Map<String, Object>> createBill(HttpServletRequest req, @RequestBody Map<String, Object> body) {
+        return ResponseEntity.status(201).body(ApiResponseUtil.ok(
+                "Pharmacy bill generated successfully",
+                pharmacyService.createBill(body, AuthUser.fromRequest(req))
+        ));
+    }
 }
