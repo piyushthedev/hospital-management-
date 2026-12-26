@@ -119,7 +119,7 @@ const App = {
     if (api.user?.role === 'pharmacist' && ['dashboard', 'doctors', 'appointments', 'admin', 'staff', 'departments', 'billing', 'lab'].includes(viewName)) {
       viewName = 'pharmacy';
     }
-    if (api.user?.role === 'patient' && ['patients', 'admin', 'staff', 'departments'].includes(viewName)) {
+    if (api.user?.role === 'patient' && ['patients', 'admin', 'staff', 'departments', 'pharmacy'].includes(viewName)) {
       viewName = 'dashboard';
     }
     if (api.user?.role === 'accountant' && ['doctors', 'appointments', 'departments', 'lab', 'pharmacy', 'staff', 'admin'].includes(viewName)) {
@@ -227,7 +227,7 @@ const App = {
       if (doctorsNav) doctorsNav.style.display = (isAccountant || isLabStaff || isPharmacist) ? 'none' : 'flex';
       if (aptNav) aptNav.style.display = (isLabStaff || isPharmacist || isAccountant) ? 'none' : 'flex';
       if (labNav) labNav.style.display = (isAccountant || isPharmacist) ? 'none' : 'flex';
-      if (pharmNav) pharmNav.style.display = (isLabStaff || isAccountant) ? 'none' : 'flex';
+      if (pharmNav) pharmNav.style.display = (isPatient || isLabStaff || isAccountant) ? 'none' : 'flex';
       if (billNav) billNav.style.display = (isLabStaff || isPharmacist || isDoctor) ? 'none' : 'flex';
       if (adminNav) adminNav.style.display = isAdmin ? 'flex' : 'none';
       if (staffNav) staffNav.style.display = (!isPatient && !isLabStaff && !isPharmacist && !isAccountant && !isDoctor) ? 'flex' : 'none';
