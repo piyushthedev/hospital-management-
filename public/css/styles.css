@@ -4315,6 +4315,98 @@ img, svg, video, canvas {
     border: none !important;
     padding: 0 !important;
   }
+
+  .printable-patient-report,
+  .printable-patient-report * {
+    visibility: visible !important;
+  }
+
+  .printable-patient-report {
+    position: fixed !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    border: none !important;
+    padding: 0 !important;
+  }
+}
+
+/* Doctor Exam Prescription Editor & Complete Patient Report */
+.doctor-rx-head {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1.35fr 0.6fr 0.6fr 36px;
+  gap: 0.45rem;
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--slate-500);
+  padding: 0 0.15rem 0.35rem;
+}
+
+.doctor-rx-row {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1.35fr 0.6fr 0.6fr 36px;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.doctor-rx-row .form-input,
+.doctor-rx-row .form-select {
+  padding: 0.45rem 0.55rem;
+  font-size: 0.8rem;
+}
+
+.doctor-report-vitals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 0.55rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 0.75rem 0.9rem;
+  font-size: 0.8rem;
+  margin-bottom: 0.9rem;
+}
+
+.doctor-vital-chip {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 0.4rem 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.doctor-vital-chip span {
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.doctor-vital-chip strong {
+  font-size: 0.88rem;
+  color: #0f4c81;
+}
+
+@media (max-width: 768px) {
+  .doctor-rx-head {
+    display: none;
+  }
+
+  .doctor-rx-row {
+    grid-template-columns: 1fr 1fr;
+    padding: 0.65rem;
+    background: var(--slate-50);
+    border: 1px solid var(--slate-200);
+    border-radius: 8px;
+  }
+
+  .doc-rx-med {
+    grid-column: 1 / -1;
+  }
 }
 
 /* Pharmacy Box Inventory, Billing POS & Printable Receipt */

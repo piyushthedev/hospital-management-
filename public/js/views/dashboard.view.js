@@ -88,6 +88,488 @@ const DashboardView = {
     }
   },
 
+  _examMedicines: [],
+
+  renderExamMedicineRowHtml(idx) {
+    const meds = this._examMedicines || [];
+    return `
+      <div class="doctor-rx-row" data-rx-idx="${idx}">
+        <select class="form-select doc-rx-med">
+          <option value="">-- Choose Medicine --</option>
+          ${meds.map(m => `<option value="${this.escapeHtml(m.id)}">${this.escapeHtml(m.name)} (${this.escapeHtml(m.dosage_form || 'Tab')} • Stock: ${m.stock_quantity})</option>`).join('')}
+        </select>
+        <input type="text" class="form-input doc-rx-dose" placeholder="Dose (e.g. 500mg)">
+        <select class="form-select doc-rx-freq">
+          <option value="Once daily (Morning)">Once daily (Morning)</option>
+          <option value="Once daily (Night)">Once daily (Night)</option>
+          <option value="Twice daily with meals" selected>Twice daily with meals</option>
+          <option value="Three times daily">Three times daily</option>
+          <option value="Every 6 hours as needed">Every 6 hours (SOS)</option>
+          <option value="Every 8 hours">Every 8 hours</option>
+        </select>
+        <input type="number" class="form-input doc-rx-days" min="1" max="180" value="7" title="Duration in days">
+        <input type="number" class="form-input doc-rx-qty" min="1" max="360" value="14" title="Total quantity">
+        <button type="button" class="btn btn-secondary btn-sm labsmart-row-del" onclick="DashboardView.removeExamMedicineRow(this)" title="Remove medicine">✕</button>
+      </div>
+    `;
+  },
+
+  addExamMedicineRow() {
+    const container = document.getElementById('doc-exam-rx-rows');
+    if (!container) return;
+    const idx = container.querySelectorAll('.doctor-rx-row').length;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = this.renderExamMedicineRowHtml(idx);
+    container.appendChild(wrap.firstElementChild);
+  },
+
+  removeExamMedicineRow(btn) {
+    btn.closest('.doctor-rx-row')?.remove();
+  },
+
+  async openDoctorExamModal(patientId, appointmentId = null) {
+    try {
+      const [patRes, medRes, labRes] = await Promise.all([
+        api.patients.getById(patientId),
+        api.pharmacy.getAllMedicines(),
+        api.lab.getAllOrders({ patient_id: patientId })
+      ]);
+      const patient = patRes.data;
+      if (!patient) {
+        showToast('Patient record not found.', 'error');
+        return;
+      }
+      this._examMedicines = medRes.data || [];
+      const patLabs = labRes.data || patient.lab_orders || [];
+      if (window.LabView && patLabs.length) {
+        const map = new Map((window.LabView.ordersList || []).map(o => [o.id, o]));
+        patLabs.forEach(o => map.set(o.id, o));
+        window.LabView.ordersList = Array.from(map.values());
+      }
+      const ageLabel = window.LabView?.formatAgeFromDob ? window.LabView.formatAgeFromDob(patient.date_of_birth) : '';
+      const ageSex = [ageLabel, patient.gender].filter(Boolean).join(' / ') || 'N/A';
+
+      App.showDynamicModal(`
+        <div class="modal-header">
+          <div>
+            <h3>🩺 Examine Patient &amp; Create Medical Report</h3>
+            <p class="modal-subtitle">Define disease/diagnosis, prescribe medicines &amp; doses, review test reports, and generate printable patient report</p>
+          </div>
+          <button class="modal-close-btn" onclick="App.closeActiveModal()">✕</button>
+        </div>
+        <form class="modal-form" onsubmit="DashboardView.submitDoctorExam(event, '${this.escapeHtml(patient.id)}', ${appointmentId ? `'${this.escapeHtml(appointmentId)}'` : 'null'})">
+          <div class="modal-body register-patient-body">
+            <div class="form-section-card">
+              <div class="form-section-heading">👤 Registered Patient Details</div>
+              <div class="patient-meta-grid" style="font-size: 0.82rem;">
+                <div><strong>Patient Name:</strong><br>${this.escapeHtml(patient.name)}</div>
+                <div><strong>Unique ID:</strong><br><span class="unique-id-pill">${this.escapeHtml(patient.id)}</span></div>
+                <div><strong>Age / Gender:</strong><br>${this.escapeHtml(ageSex)}</div>
+                <div><strong>Blood Group:</strong><br>${this.escapeHtml(patient.blood_group || 'N/A')}</div>
+                <div class="cell-wrap-break"><strong>Allergies:</strong><br><span style="color: var(--danger); font-weight: 700;">${this.escapeHtml(patient.allergies || 'None known')}</span></div>
+                <div><strong>Ward / Bed:</strong><br>${patient.room_number ? `${this.escapeHtml(patient.ward_type || 'Ward')} • ${this.escapeHtml(patient.room_number)} / ${this.escapeHtml(patient.bed_number || '')}` : 'Outpatient'}</div>
+              </div>
+            </div>
+
+            <div class="form-section-card">
+              <div class="form-section-heading">📋 Disease / Diagnosis &amp; Vitals</div>
+              <div class="form-group">
+                <label class="form-label" for="doc-exam-diagnosis">Disease / Primary Diagnosis *</label>
+                <input type="text" id="doc-exam-diagnosis" class="form-input" placeholder="e.g. Viral Fever, Type-2 Diabetes Mellitus, Acute Bronchitis" required>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="doc-exam-symptoms">Chief Complaints / Symptoms</label>
+                <input type="text" id="doc-exam-symptoms" class="form-input" placeholder="e.g. Fever for 3 days, dry cough, body ache">
+              </div>
+              <div class="form-grid register-patient-grid" style="margin-bottom: 0.7rem;">
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" for="doc-exam-bp">Blood Pressure (BP)</label>
+                  <input type="text" id="doc-exam-bp" class="form-input" placeholder="e.g. 120/80 mmHg">
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" for="doc-exam-hr">Heart Rate (HR)</label>
+                  <input type="text" id="doc-exam-hr" class="form-input" placeholder="e.g. 78 bpm">
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" for="doc-exam-temp">Temperature</label>
+                  <input type="text" id="doc-exam-temp" class="form-input" placeholder="e.g. 98.6 F">
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" for="doc-exam-spo2">SpO2</label>
+                  <input type="text" id="doc-exam-spo2" class="form-input" placeholder="e.g. 98%">
+                </div>
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <label class="form-label" for="doc-exam-notes">Clinical Notes / Advice / Follow-up</label>
+                <textarea id="doc-exam-notes" class="form-textarea" rows="2" placeholder="Rest, hydration, dietary advice, next follow-up date..."></textarea>
+              </div>
+            </div>
+
+            <div class="form-section-card">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.65rem;">
+                <div class="form-section-heading" style="margin-bottom: 0;">💊 Prescribed Medicines &amp; Dosages</div>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="DashboardView.addExamMedicineRow()">➕ Add Medicine</button>
+              </div>
+              <div class="doctor-rx-head">
+                <span>Medicine Name</span>
+                <span>Dose</span>
+                <span>Frequency</span>
+                <span>Days</span>
+                <span>Qty</span>
+                <span></span>
+              </div>
+              <div id="doc-exam-rx-rows" class="pharm-bill-lines">
+                ${this.renderExamMedicineRowHtml(0)}
+              </div>
+              <div style="font-size: 0.72rem; color: var(--slate-500); margin-top: 0.45rem;">
+                Medicines saved here are also sent automatically to the <strong>Pharmacist Prescriptions Queue</strong> for dispensing &amp; billing.
+              </div>
+            </div>
+
+            <div class="form-section-card">
+              <div class="form-section-heading">🧪 Attached Lab / Test Reports (${patLabs.length})</div>
+              ${patLabs.length === 0 ? `
+                <div style="font-size: 0.8rem; color: var(--slate-500);">No lab reports recorded yet for this patient.</div>
+              ` : this.formatLatestLab(patLabs)}
+            </div>
+
+            ${appointmentId ? `
+              <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.83rem; font-weight: 600; color: var(--slate-700); cursor: pointer;">
+                <input type="checkbox" id="doc-exam-mark-attended" checked style="width: 18px; height: 18px;">
+                Mark Appointment <strong>${this.escapeHtml(appointmentId)}</strong> as <strong>Attended / Completed</strong>
+              </label>
+            ` : ''}
+          </div>
+          <div class="modal-footer modal-footer-stacked-mobile">
+            <button type="button" class="btn btn-secondary" onclick="App.closeActiveModal()">Cancel</button>
+            <button type="submit" id="doc-exam-submit-btn" class="btn btn-primary">💾 Save &amp; Open Patient Report</button>
+          </div>
+        </form>
+      `, { wide: true });
+    } catch (err) {
+      showToast(`Failed to open examination form: ${err.message}`, 'error');
+    }
+  },
+
+  async submitDoctorExam(e, patientId, appointmentId) {
+    e.preventDefault();
+    const diagnosis = (document.getElementById('doc-exam-diagnosis')?.value || '').trim();
+    const symptoms = (document.getElementById('doc-exam-symptoms')?.value || '').trim();
+    const notes = (document.getElementById('doc-exam-notes')?.value || '').trim();
+    if (!diagnosis) {
+      showToast('Disease / primary diagnosis is required.', 'warning');
+      return;
+    }
+
+    const vitals = {};
+    const bp = (document.getElementById('doc-exam-bp')?.value || '').trim();
+    const hr = (document.getElementById('doc-exam-hr')?.value || '').trim();
+    const temp = (document.getElementById('doc-exam-temp')?.value || '').trim();
+    const spo2 = (document.getElementById('doc-exam-spo2')?.value || '').trim();
+    if (bp) vitals.bp = bp;
+    if (hr) vitals.hr = hr;
+    if (temp) vitals.temp = temp;
+    if (spo2) vitals.spo2 = spo2;
+
+    const rxItems = Array.from(document.querySelectorAll('#doc-exam-rx-rows .doctor-rx-row'))
+      .map(row => {
+        const medId = row.querySelector('.doc-rx-med')?.value || '';
+        if (!medId) return null;
+        const med = this._examMedicines.find(m => m.id === medId);
+        const dosage = (row.querySelector('.doc-rx-dose')?.value || '').trim() || '1 tablet';
+        const frequency = row.querySelector('.doc-rx-freq')?.value || 'Twice daily with meals';
+        const duration_days = Math.max(1, parseInt(row.querySelector('.doc-rx-days')?.value || '7', 10) || 7);
+        const quantity = Math.max(1, parseInt(row.querySelector('.doc-rx-qty')?.value || '14', 10) || 14);
+        return {
+          medicine_id: medId,
+          medicine_name: med?.name || medId,
+          dosage,
+          frequency,
+          duration_days,
+          quantity
+        };
+      })
+      .filter(Boolean);
+
+    const prescriptionSummary = rxItems
+      .map(i => `${i.medicine_name} — ${i.dosage}, ${i.frequency}, ${i.duration_days} days (Qty: ${i.quantity})`)
+      .join('; ');
+
+    const btn = document.getElementById('doc-exam-submit-btn');
+    if (btn) {
+      btn.disabled = true;
+      btn.innerText = 'Saving report...';
+    }
+
+    try {
+      if (rxItems.length > 0) {
+        await api.pharmacy.createPrescription({
+          patient_id: patientId,
+          appointment_id: appointmentId || null,
+          diagnosis,
+          items: rxItems
+        });
+      }
+
+      await api.patients.addMedicalRecord(patientId, {
+        appointment_id: appointmentId || null,
+        record_type: 'consultation',
+        diagnosis,
+        symptoms,
+        prescription: prescriptionSummary,
+        vitals: Object.keys(vitals).length ? vitals : null,
+        notes
+      });
+
+      const markChecked = document.getElementById('doc-exam-mark-attended')?.checked;
+      if (appointmentId && markChecked) {
+        await api.appointments.updateStatus(appointmentId, {
+          status: 'completed',
+          notes: `Examined: ${diagnosis}`,
+          prescription_notes: prescriptionSummary
+        });
+      }
+
+      showToast('Examination, medicines & patient report saved!', 'success');
+      App.closeActiveModal();
+      await App.navigate('dashboard');
+      this.viewPatientMedicalReport(patientId, appointmentId);
+    } catch (err) {
+      showToast(err.message || 'Failed to save patient report', 'error');
+      if (btn) {
+        btn.disabled = false;
+        btn.innerText = '💾 Save & Open Patient Report';
+      }
+    }
+  },
+
+  parseVitals(raw) {
+    if (!raw) return {};
+    if (typeof raw === 'object') return raw;
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  },
+
+  async viewPatientMedicalReport(patientId, appointmentId = null) {
+    try {
+      const [patRes, rxRes, labRes] = await Promise.all([
+        api.patients.getById(patientId),
+        api.pharmacy.getAllPrescriptions({ patient_id: patientId }).catch(() => ({ data: [] })),
+        api.lab.getAllOrders({ patient_id: patientId }).catch(() => ({ data: [] }))
+      ]);
+      const patient = patRes.data;
+      if (!patient) {
+        showToast('Patient record not found.', 'error');
+        return;
+      }
+
+      const records = Array.isArray(patient.medical_records) ? patient.medical_records : [];
+      const labOrders = labRes.data || patient.lab_orders || [];
+      const prescriptions = rxRes.data || [];
+      if (window.LabView && labOrders.length) {
+        const map = new Map((window.LabView.ordersList || []).map(o => [o.id, o]));
+        labOrders.forEach(o => map.set(o.id, o));
+        window.LabView.ordersList = Array.from(map.values());
+      }
+
+      const consultRecords = records.filter(r => r.record_type !== 'lab_result');
+      const primaryRecord = (appointmentId && consultRecords.find(r => r.appointment_id === appointmentId)) || consultRecords[0] || null;
+      const vitals = this.parseVitals(primaryRecord?.vitals);
+      const ageLabel = window.LabView?.formatAgeFromDob ? window.LabView.formatAgeFromDob(patient.date_of_birth) : '';
+      const ageSex = [ageLabel, patient.gender].filter(Boolean).join(' / ') || 'N/A';
+      const doctorLabel = primaryRecord?.doctor_name || prescriptions[0]?.doctor_name || api.user?.name || 'Attending Physician';
+      const reportDate = new Date().toISOString().replace('T', ' ').substring(0, 16);
+      const allRxItems = [];
+      prescriptions.forEach(rx => {
+        (rx.items || []).forEach(it => {
+          allRxItems.push({ ...it, rx_id: rx.id, rx_status: rx.status, rx_diagnosis: rx.diagnosis, rx_date: (rx.created_at || '').split(' ')[0] });
+        });
+      });
+      const qrSvg = window.LabView?.buildVerifyQrSvg ? window.LabView.buildVerifyQrSvg(`${patient.id}|${appointmentId || 'REPORT'}|${reportDate}`) : '';
+
+      App.showDynamicModal(`
+        <div class="modal-header no-print">
+          <div>
+            <h3>📄 Complete Patient Medical Report</h3>
+            <p class="modal-subtitle">${this.escapeHtml(patient.name)} (${this.escapeHtml(patient.id)}) • Details, Disease, Test Reports &amp; Medicines</p>
+          </div>
+          <button class="modal-close-btn" onclick="App.closeActiveModal()">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="printable-patient-report labsmart-report">
+            <!-- Letterhead -->
+            <div class="labsmart-letterhead">
+              <div>
+                <div class="labsmart-brand">🏥 METROPOLITAN GENERAL HOSPITAL</div>
+                <div class="labsmart-subbrand">CLINICAL CONSULTATION &amp; COMPLETE PATIENT MEDICAL REPORT</div>
+                <div class="labsmart-address">742 Healthcare Boulevard, Metro City • 24×7 Clinical Services • Hotline: (555) 911-0000</div>
+              </div>
+              <div class="labsmart-status-block">
+                <span class="badge ${patient.status === 'admitted' ? 'badge-primary' : 'badge-success'}" style="font-size: 0.72rem; padding: 0.28rem 0.65rem;">
+                  ${this.escapeHtml(String(patient.status || 'outpatient').toUpperCase())}
+                </span>
+                <div class="labsmart-ref-code">${this.escapeHtml(patient.id)}</div>
+              </div>
+            </div>
+
+            <!-- Patient Details -->
+            <div class="labsmart-meta-grid">
+              <div class="labsmart-meta-col">
+                <div class="labsmart-meta-row"><span>Patient Name</span><strong>${this.escapeHtml(patient.name)}</strong></div>
+                <div class="labsmart-meta-row"><span>Patient ID</span><strong>${this.escapeHtml(patient.id)}</strong></div>
+                <div class="labsmart-meta-row"><span>Age / Gender</span><strong>${this.escapeHtml(ageSex)}</strong></div>
+                <div class="labsmart-meta-row"><span>Blood Group</span><strong>${this.escapeHtml(patient.blood_group || 'N/A')}</strong></div>
+                <div class="labsmart-meta-row"><span>Phone / Email</span><strong>${this.escapeHtml([patient.phone, patient.email].filter(Boolean).join(' • ') || 'N/A')}</strong></div>
+              </div>
+              <div class="labsmart-meta-col">
+                <div class="labsmart-meta-row"><span>Attending Doctor</span><strong>${this.escapeHtml(doctorLabel)}</strong></div>
+                <div class="labsmart-meta-row"><span>Visit / Appt ID</span><strong>${this.escapeHtml(appointmentId || primaryRecord?.appointment_id || 'Walk-In / Inpatient')}</strong></div>
+                <div class="labsmart-meta-row"><span>Ward / Bed</span><strong>${patient.room_number ? `${this.escapeHtml(patient.ward_type || 'Ward')} • ${this.escapeHtml(patient.room_number)} / ${this.escapeHtml(patient.bed_number || '')}` : 'Not Admitted'}</strong></div>
+                <div class="labsmart-meta-row"><span>Allergies</span><strong style="color: #b91c1c;">${this.escapeHtml(patient.allergies || 'None known')}</strong></div>
+                <div class="labsmart-meta-row"><span>Report Generated</span><strong>${this.escapeHtml(reportDate)}</strong></div>
+              </div>
+            </div>
+
+            <!-- Disease / Diagnosis & Vitals -->
+            <div class="labsmart-dept-banner">
+              <div class="labsmart-dept-name">DIAGNOSIS &amp; CLINICAL FINDINGS</div>
+              <div class="labsmart-panel-title">${this.escapeHtml(primaryRecord?.diagnosis || prescriptions[0]?.diagnosis || 'No disease recorded yet')}</div>
+            </div>
+
+            ${primaryRecord ? `
+              <div class="doctor-report-vitals">
+                ${primaryRecord.symptoms ? `<div style="grid-column: 1 / -1;"><strong>Symptoms:</strong> ${this.escapeHtml(primaryRecord.symptoms)}</div>` : ''}
+                ${vitals.bp ? `<div class="doctor-vital-chip"><span>BP</span><strong>${this.escapeHtml(vitals.bp)}</strong></div>` : ''}
+                ${vitals.hr ? `<div class="doctor-vital-chip"><span>Heart Rate</span><strong>${this.escapeHtml(vitals.hr)}</strong></div>` : ''}
+                ${vitals.temp ? `<div class="doctor-vital-chip"><span>Temp</span><strong>${this.escapeHtml(vitals.temp)}</strong></div>` : ''}
+                ${vitals.spo2 ? `<div class="doctor-vital-chip"><span>SpO2</span><strong>${this.escapeHtml(vitals.spo2)}</strong></div>` : ''}
+                ${primaryRecord.notes ? `<div style="grid-column: 1 / -1; margin-top: 0.2rem;"><strong>Advice / Clinical Notes:</strong> ${this.escapeHtml(primaryRecord.notes)}</div>` : ''}
+              </div>
+            ` : `
+              <p style="font-size: 0.82rem; color: #64748b; margin-bottom: 0.9rem;">No doctor examination recorded yet. Click "Examine / Add Disease &amp; Rx" below to record diagnosis and medicines.</p>
+            `}
+
+            <!-- Prescribed Medicines & Dosages -->
+            <div class="labsmart-dept-banner" style="margin-top: 1rem;">
+              <div class="labsmart-dept-name">PRESCRIBED MEDICINES &amp; DOSAGES</div>
+              <div class="labsmart-panel-title">${allRxItems.length} medicine(s)</div>
+            </div>
+
+            ${allRxItems.length > 0 ? `
+              <div class="table-responsive" style="margin-bottom: 0.9rem;">
+                <table class="labsmart-table">
+                  <thead>
+                    <tr>
+                      <th>Medicine Name</th>
+                      <th style="width: 15%;">Dose</th>
+                      <th style="width: 24%;">Frequency</th>
+                      <th style="width: 12%;">Duration</th>
+                      <th style="width: 9%;">Qty</th>
+                      <th style="width: 12%;">Rx Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${allRxItems.map(item => `
+                      <tr>
+                        <td>
+                          <strong>${this.escapeHtml(item.medicine_name)}</strong>
+                          <div style="font-size: 0.69rem; color: #64748b;">${this.escapeHtml(item.rx_id)} ${item.rx_date ? `• ${this.escapeHtml(item.rx_date)}` : ''}</div>
+                        </td>
+                        <td>${this.escapeHtml(item.dosage || '—')}</td>
+                        <td>${this.escapeHtml(item.frequency || '—')}</td>
+                        <td>${this.escapeHtml(String(item.duration_days || '—'))} days</td>
+                        <td><strong>${this.escapeHtml(String(item.quantity || '—'))}</strong></td>
+                        <td><span class="badge ${item.rx_status === 'dispensed' ? 'badge-success' : 'badge-warning'}" style="font-size: 0.65rem;">${this.escapeHtml(item.rx_status || 'pending')}</span></td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            ` : primaryRecord?.prescription ? `
+              <div class="labsmart-summary-note"><strong>Medicines &amp; Doses:</strong> ${this.escapeHtml(primaryRecord.prescription)}</div>
+            ` : `
+              <p style="font-size: 0.82rem; color: #64748b; margin-bottom: 0.9rem;">No medicines prescribed yet.</p>
+            `}
+
+            <!-- Diagnostic / Lab Test Reports -->
+            <div class="labsmart-dept-banner" style="margin-top: 1rem;">
+              <div class="labsmart-dept-name">DIAGNOSTIC &amp; BLOOD TEST REPORTS</div>
+              <div class="labsmart-panel-title">${labOrders.length} report(s)</div>
+            </div>
+
+            ${labOrders.length > 0 ? `
+              <div class="table-responsive" style="margin-bottom: 0.9rem;">
+                <table class="labsmart-table">
+                  <thead>
+                    <tr>
+                      <th style="width: 28%;">Test Report Name</th>
+                      <th style="width: 14%;">Status</th>
+                      <th style="width: 16%;">Date</th>
+                      <th>Observed Results / Findings</th>
+                      <th class="no-print" style="width: 10%;">View</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${labOrders.map(o => `
+                      <tr>
+                        <td>
+                          <strong>${this.escapeHtml(o.test_name)}</strong>
+                          <div style="font-size: 0.69rem; color: #64748b;">${this.escapeHtml(o.id)}</div>
+                        </td>
+                        <td><span class="badge ${o.status === 'completed' ? 'badge-success' : 'badge-warning'}" style="font-size: 0.65rem;">${o.status === 'completed' ? 'Ready' : this.escapeHtml(o.status)}</span></td>
+                        <td>${this.escapeHtml(o.scheduled_date || (o.ordered_at || '').split(' ')[0] || '—')}</td>
+                        <td class="cell-wrap-break" style="font-size: 0.78rem;">${this.escapeHtml(o.result_value || 'Pending laboratory result')}</td>
+                        <td class="no-print">
+                          <button type="button" class="btn btn-secondary btn-sm" style="padding: 0.22rem 0.45rem; font-size: 0.7rem;" onclick="LabView.viewOrderDetails('${this.escapeHtml(o.id)}')">📄 Open</button>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            ` : `
+              <p style="font-size: 0.82rem; color: #64748b; margin-bottom: 0.9rem;">No blood or diagnostic test reports on file yet.</p>
+            `}
+
+            <!-- Signatures -->
+            <div class="labsmart-sign-grid">
+              <div class="labsmart-sign-box">
+                <div class="labsmart-sign-line"></div>
+                <div class="labsmart-sign-name">${this.escapeHtml(patient.name)}</div>
+                <div class="labsmart-sign-role">Patient / Attendant Acknowledgement</div>
+              </div>
+              <div class="labsmart-qr-box">
+                ${qrSvg}
+                <div class="labsmart-qr-caption">${this.escapeHtml(patient.id)}</div>
+              </div>
+              <div class="labsmart-sign-box">
+                <div class="labsmart-sign-line"></div>
+                <div class="labsmart-sign-name">${this.escapeHtml(doctorLabel)}</div>
+                <div class="labsmart-sign-role">Attending Physician Signature</div>
+              </div>
+            </div>
+            <div class="labsmart-end-mark">*** End of Complete Patient Medical Report ***</div>
+          </div>
+        </div>
+        <div class="modal-footer modal-footer-stacked-mobile no-print">
+          <button class="btn btn-secondary" onclick="App.closeActiveModal()">Close</button>
+          ${['admin', 'doctor'].includes(api.user?.role) ? `
+            <button class="btn btn-secondary" onclick="App.closeActiveModal(); DashboardView.openDoctorExamModal('${this.escapeHtml(patient.id)}', ${appointmentId ? `'${this.escapeHtml(appointmentId)}'` : 'null'})">
+              🩺 Add Exam / Medicine
+            </button>
+          ` : ''}
+          <button class="btn btn-primary" onclick="window.print()">🖨️ Print / Save Patient Report PDF</button>
+        </div>
+      `, { wide: true });
+    } catch (err) {
+      showToast(`Failed to generate patient report: ${err.message}`, 'error');
+    }
+  },
+
   async render() {
     const role = api.user?.role || 'patient';
     if (role === 'doctor') return this.renderDoctorDashboard();
@@ -310,13 +792,19 @@ const DashboardView = {
                     <td>${statusBadge}</td>
                     <td>
                       <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                        <button class="btn btn-primary btn-sm" onclick="DashboardView.openDoctorExamModal('${this.escapeHtml(apt.patient_id)}', '${this.escapeHtml(apt.id)}')">
+                          🩺 Examine &amp; Rx
+                        </button>
+                        <button class="btn btn-secondary btn-sm" onclick="DashboardView.viewPatientMedicalReport('${this.escapeHtml(apt.patient_id)}', '${this.escapeHtml(apt.id)}')">
+                          📄 Patient Report
+                        </button>
                         ${canMarkVisited ? `
-                          <button class="btn btn-primary btn-sm" onclick="DashboardView.markVisited('${this.escapeHtml(apt.id)}', '${this.escapeHtml(apt.patient_name)}')">
-                            ✓ Mark Attended
+                          <button class="btn btn-secondary btn-sm" onclick="DashboardView.markVisited('${this.escapeHtml(apt.id)}', '${this.escapeHtml(apt.patient_name)}')">
+                            ✓ Attended
                           </button>
                         ` : ''}
                         <button class="btn btn-secondary btn-sm" onclick="PatientsView.viewChart('${this.escapeHtml(apt.patient_id)}')">
-                          📋 Details & Reports
+                          📋 Chart
                         </button>
                       </div>
                     </td>
@@ -358,8 +846,16 @@ const DashboardView = {
                       🧪 Lab Reports (${labs.length} total • ${readyCount} ready)
                     </div>
                     ${this.formatLatestLab(labs)}
+                    <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                      <button class="btn btn-primary btn-sm" style="flex: 1;" onclick="DashboardView.openDoctorExamModal('${this.escapeHtml(p.id)}')">
+                        🩺 Examine &amp; Rx
+                      </button>
+                      <button class="btn btn-secondary btn-sm" style="flex: 1;" onclick="DashboardView.viewPatientMedicalReport('${this.escapeHtml(p.id)}')">
+                        📄 Report
+                      </button>
+                    </div>
                     <button class="btn btn-secondary btn-sm" style="width: 100%;" onclick="PatientsView.viewChart('${this.escapeHtml(p.id)}')">
-                      📋 Open Full Chart & Lab Reports
+                      📋 Open Full Chart &amp; Lab Reports
                     </button>
                   </div>
                 `;
