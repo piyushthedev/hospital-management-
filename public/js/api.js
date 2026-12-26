@@ -341,6 +341,33 @@ class ApiClient {
     getBillById: (id) => this.request(`/pharmacy/bills/${id}`),
     createBill: (data) => this.request('/pharmacy/bills', { method: 'POST', body: JSON.stringify(data) })
   };
+
+  // --- Dedicated Patient Portal Endpoints ---
+  patientPortal = {
+    getDashboard: () => this.request('/patient-portal/dashboard'),
+    getDoctors: (params = {}) => {
+      const qs = new URLSearchParams(params).toString();
+      return this.request(`/patient-portal/doctors${qs ? `?${qs}` : ''}`);
+    },
+    getDoctorSlots: (doctorId, date) => this.request(`/patient-portal/doctors/${encodeURIComponent(doctorId)}/slots${date ? `?date=${encodeURIComponent(date)}` : ''}`),
+    getAppointments: () => this.request('/patient-portal/appointments'),
+    getRecords: (params = {}) => {
+      const qs = new URLSearchParams(params).toString();
+      return this.request(`/patient-portal/records${qs ? `?${qs}` : ''}`);
+    },
+    getPrescriptions: () => this.request('/patient-portal/prescriptions'),
+    getLabReports: () => this.request('/patient-portal/lab-reports'),
+    getAdmissions: () => this.request('/patient-portal/admissions'),
+    getBilling: () => this.request('/patient-portal/billing'),
+    getNotifications: () => this.request('/patient-portal/notifications'),
+    markNotificationRead: (id) => this.request(`/patient-portal/notifications/${encodeURIComponent(id)}/read`, { method: 'PUT' }),
+    markAllNotificationsRead: () => this.request('/patient-portal/notifications/read-all', { method: 'PUT' }),
+    getSupport: () => this.request('/patient-portal/support'),
+    submitComplaint: (data) => this.request('/patient-portal/complaints', { method: 'POST', body: JSON.stringify(data) }),
+    getPreferences: () => this.request('/patient-portal/preferences'),
+    updatePreferences: (data) => this.request('/patient-portal/preferences', { method: 'PUT', body: JSON.stringify(data) }),
+    updateContact: (data) => this.request('/patient-portal/contact', { method: 'PUT', body: JSON.stringify(data) })
+  };
 }
 
 const api = new ApiClient();

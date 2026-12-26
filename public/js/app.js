@@ -169,7 +169,7 @@ const App = {
       admin: 'Hospital Administration'
     };
     const roleDashTitle = {
-      patient: 'My Patient Profile',
+      patient: 'Patient Portal',
       doctor: 'Doctor Work Page',
       staff: 'Nurse & Staff Work Page',
       accountant: 'Finance & Billing Work Page',
@@ -209,7 +209,7 @@ const App = {
       const deptNav = document.querySelector('[data-view="departments"]');
 
       const navLabels = {
-        patient: ['👤', 'My Profile'],
+        patient: ['🏠', 'Patient Portal'],
         doctor: ['🩺', 'My Work'],
         staff: ['📋', 'My Work'],
         accountant: ['💳', 'My Work'],
@@ -242,7 +242,9 @@ const App = {
     `;
 
     try {
-      const html = await view.render();
+      const html = (api.user?.role === 'patient' && viewName === 'dashboard' && window.PatientPortalView)
+        ? await window.PatientPortalView.render()
+        : await view.render();
       viewport.innerHTML = html;
       this.enhanceMobileTables(viewport);
     } catch (err) {

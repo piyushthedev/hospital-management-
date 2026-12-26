@@ -573,6 +573,44 @@ public class DatabaseInitializer {
                   created_at VARCHAR(64)
                 )""");
 
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS patient_notifications (
+                  id VARCHAR(128) PRIMARY KEY,
+                  patient_id VARCHAR(128) NOT NULL,
+                  category VARCHAR(64) NOT NULL,
+                  title VARCHAR(255) NOT NULL,
+                  message TEXT NOT NULL,
+                  ref_type VARCHAR(64),
+                  ref_id VARCHAR(128),
+                  is_read INTEGER DEFAULT 0,
+                  created_at VARCHAR(64)
+                )""");
+
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS patient_complaints (
+                  id VARCHAR(128) PRIMARY KEY,
+                  patient_id VARCHAR(128) NOT NULL,
+                  category VARCHAR(64) NOT NULL,
+                  subject VARCHAR(255) NOT NULL,
+                  description TEXT NOT NULL,
+                  status VARCHAR(64) DEFAULT 'open',
+                  resolution_notes TEXT,
+                  created_at VARCHAR(64),
+                  updated_at VARCHAR(64)
+                )""");
+
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS patient_preferences (
+                  patient_id VARCHAR(128) PRIMARY KEY,
+                  email_notifications INTEGER DEFAULT 1,
+                  sms_notifications INTEGER DEFAULT 1,
+                  appointment_reminders INTEGER DEFAULT 1,
+                  report_alerts INTEGER DEFAULT 1,
+                  share_records_research INTEGER DEFAULT 0,
+                  consent_telemedicine INTEGER DEFAULT 1,
+                  updated_at VARCHAR(64)
+                )""");
+
         ensurePerformanceIndexes();
     }
 
@@ -590,6 +628,8 @@ public class DatabaseInitializer {
         jdbc.execute("CREATE INDEX IF NOT EXISTS idx_users_role ON users (role)");
         jdbc.execute("CREATE INDEX IF NOT EXISTS idx_pharmacy_bills_patient ON pharmacy_bills (patient_id)");
         jdbc.execute("CREATE INDEX IF NOT EXISTS idx_pharmacy_bills_created_at ON pharmacy_bills (created_at)");
+        jdbc.execute("CREATE INDEX IF NOT EXISTS idx_patient_notifications_pid ON patient_notifications (patient_id, is_read)");
+        jdbc.execute("CREATE INDEX IF NOT EXISTS idx_patient_complaints_pid ON patient_complaints (patient_id)");
     }
 
     private void ensureMedicineBoxColumns() {

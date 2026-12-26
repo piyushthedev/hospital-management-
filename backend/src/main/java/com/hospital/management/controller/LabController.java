@@ -41,16 +41,40 @@ public class LabController {
 
     @GetMapping("/orders")
     public Map<String, Object> getAllOrders(HttpServletRequest req, @RequestParam Map<String, String> params) {
-        Map<String, String> filters = ApiResponseUtil.scopeFiltersToPatient(jdbc, AuthUser.fromRequest(req), params);
-        return ApiResponseUtil.okList(labService.getAllOrders(filters));
+        AuthUser user = AuthUser.fromRequest(req);
+        Map<String, String> filters = ApiResponseUtil.scopeFiltersToPatient(jdbc, user, params);
+        java.util.List<Map<String, Object>> orders = labService.getAllOrders(filters);
+        if (user != null && ApiResponseUtil.ROLE_PATIENT.equals(user.role())) {
+            orders = orders.stream().map(LabController::redactUnpublishedForPatient).toList();
+        }
+        return ApiResponseUtil.okList(orders);
     }
 
     @GetMapping("/orders/{id}")
     public Map<String, Object> getOrderById(HttpServletRequest req, @PathVariable String id) {
+        AuthUser user = AuthUser.fromRequest(req);
         Map<String, Object> order = labService.getOrderById(id);
-        ApiResponseUtil.assertPatientOwnsRecord(jdbc, AuthUser.fromRequest(req),
+        ApiResponseUtil.assertPatientOwnsRecord(jdbc, user,
                 order.get(ApiResponseUtil.KEY_PATIENT_ID), "Access denied to another patient's lab report");
+        if (user != null && ApiResponseUtil.ROLE_PATIENT.equals(user.role())) {
+            order = redactUnpublishedForPatient(order);
+        }
         return ApiResponseUtil.ok(order);
+    }
+
+    private static Map<String, Object> redactUnpublishedForPatient(Map<String, Object> raw) {
+        if ("completed".equals(String.valueOf(raw.get("status")))) {
+            return raw;
+        }
+        Map<String, Object> copy = new java.util.LinkedHashMap<>(raw);
+        copy.put("result_value", null);
+        copy.put("report_payload", null);
+        copy.put("report_interpretation", null);
+        copy.put("report_file_name", null);
+        copy.put("report_content_type", null);
+        copy.put("report_file_size", null);
+        copy.put("notes", null);
+        return copy;
     }
 
     @PostMapping("/orders")
@@ -97,9 +121,14 @@ public class LabController {
 
     @GetMapping("/orders/{id}/report")
     public ResponseEntity<byte[]> downloadReport(HttpServletRequest req, @PathVariable String id) {
+        AuthUser user = AuthUser.fromRequest(req);
         Map<String, Object> order = labService.getOrderById(id);
-        ApiResponseUtil.assertPatientOwnsRecord(jdbc, AuthUser.fromRequest(req),
+        ApiResponseUtil.assertPatientOwnsRecord(jdbc, user,
                 order.get(ApiResponseUtil.KEY_PATIENT_ID), "Access denied to another patient's lab report file");
+        if (user != null && ApiResponseUtil.ROLE_PATIENT.equals(user.role())
+                && !"completed".equals(String.valueOf(order.get("status")))) {
+            throw new com.hospital.management.security.ApiException(403, "Report is not yet verified and published for patient download");
+        }
         LabService.LabReportFile report = labService.getReportFile(id);
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(report.contentType()))

@@ -151,6 +151,10 @@ public class AppointmentService {
 
     public Map<String, Object> reschedule(String id, Map<String, Object> data, AuthUser user) {
         Map<String, Object> apt = getById(id);
+        String currentStatus = String.valueOf(apt.get("status"));
+        if (!Set.of("scheduled", "confirmed").contains(currentStatus)) {
+            throw new ApiException(400, "Only scheduled or confirmed appointments can be rescheduled");
+        }
         String newDate = HelperUtil.str(data, KEY_APPOINTMENT_DATE, "");
         String newSlot = HelperUtil.str(data, "time_slot", "");
         if (HelperUtil.isBlank(newDate) || HelperUtil.isBlank(newSlot)) {
