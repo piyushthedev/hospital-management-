@@ -571,7 +571,7 @@ class HospitalApiCoverageTests {
                 .andExpect(jsonPath("$.user.must_change_password").value(1));
 
         // Public self-registration must block all department/admin roles (admin-only creation)
-        for (String blockedRole : List.of("admin", "doctor", "staff", "lab_staff", "accountant")) {
+        for (String blockedRole : List.of("admin", "doctor", "staff", "lab_staff", "pharmacist", "accountant")) {
             mockMvc.perform(post("/api/auth/register")
                             .cookie(csrfCookie).header("X-XSRF-TOKEN", csrfCookie.getValue())
                             .contentType(MediaType.APPLICATION_JSON)
@@ -670,5 +670,15 @@ class HospitalApiCoverageTests {
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.stock_quantity").value(300));
+
+        // 4. Dedicated Pharmacist account logs in, accesses pharmacy/patients, blocked from admin
+        Map<String, Object> pharmLogin = authService.login("pharmacist@hospital.org", "Pharmacist123!");
+        String pharmToken = String.valueOf(pharmLogin.get("token"));
+        mockMvc.perform(get("/api/patients").header("Authorization", "Bearer " + pharmToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/pharmacy/bills/" + billId).header("Authorization", "Bearer " + pharmToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/admin/users").header("Authorization", "Bearer " + pharmToken))
+                .andExpect(status().isForbidden());
     }
 }

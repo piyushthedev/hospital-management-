@@ -20,7 +20,7 @@ public class AdminService {
     private static final String MODULE_ADMIN = "admin";
     private static final String TEMP_PASS_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
     private static final SecureRandom TEMP_PASS_RANDOM = new SecureRandom();
-    private static final Set<String> ALLOWED_ROLES = Set.of(MODULE_ADMIN, "doctor", "staff", "lab_staff", "patient", "accountant");
+    private static final Set<String> ALLOWED_ROLES = Set.of(MODULE_ADMIN, "doctor", "staff", "lab_staff", "pharmacist", "patient", "accountant");
     private static final String KEY_TOTAL = "total";
     private static final String KEY_AVAILABLE = "available";
     private static final String KEY_STATUS = "status";

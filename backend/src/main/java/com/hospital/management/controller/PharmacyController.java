@@ -39,19 +39,19 @@ public class PharmacyController {
     }
 
     @PostMapping("/medicines")
-    @RequireRole({"admin", "staff"})
+    @RequireRole({"admin", "staff", "pharmacist"})
     public ResponseEntity<Map<String, Object>> createMedicine(HttpServletRequest req, @RequestBody Map<String, Object> body) {
         return ResponseEntity.status(201).body(ApiResponseUtil.ok(pharmacyService.createMedicine(body, AuthUser.fromRequest(req))));
     }
 
     @PutMapping("/medicines/{id}")
-    @RequireRole({"admin", "staff"})
+    @RequireRole({"admin", "staff", "pharmacist"})
     public Map<String, Object> updateMedicine(HttpServletRequest req, @PathVariable String id, @RequestBody Map<String, Object> body) {
         return ApiResponseUtil.ok(pharmacyService.updateMedicine(id, body, AuthUser.fromRequest(req)));
     }
 
     @PostMapping("/medicines/{id}/adjust-stock")
-    @RequireRole({"admin", "staff"})
+    @RequireRole({"admin", "staff", "pharmacist"})
     public Map<String, Object> adjustStock(HttpServletRequest req, @PathVariable String id, @RequestBody Map<String, Object> body) {
         return ApiResponseUtil.ok(pharmacyService.adjustStock(id, body, AuthUser.fromRequest(req)));
     }
@@ -74,7 +74,7 @@ public class PharmacyController {
     }
 
     @PostMapping("/prescriptions/{id}/dispense")
-    @RequireRole({"admin", "staff"})
+    @RequireRole({"admin", "staff", "pharmacist"})
     public Map<String, Object> dispensePrescription(HttpServletRequest req, @PathVariable String id) {
         return ApiResponseUtil.ok(pharmacyService.dispensePrescription(id, AuthUser.fromRequest(req)));
     }
@@ -101,7 +101,7 @@ public class PharmacyController {
     }
 
     @PostMapping("/bills")
-    @RequireRole({"admin", "staff", "accountant"})
+    @RequireRole({"admin", "staff", "pharmacist", "accountant"})
     public ResponseEntity<Map<String, Object>> createBill(HttpServletRequest req, @RequestBody Map<String, Object> body) {
         return ResponseEntity.status(201).body(ApiResponseUtil.ok(
                 "Pharmacy bill generated successfully",

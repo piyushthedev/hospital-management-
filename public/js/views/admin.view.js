@@ -369,6 +369,7 @@ const AdminView = {
                 <option value="doctor">Physician / Doctor</option>
                 <option value="staff">Clinical Staff / Nurse</option>
                 <option value="lab_staff">Laboratory Staff / Technician</option>
+                <option value="pharmacist">Pharmacist / Dispensary</option>
                 <option value="accountant">Billing & Finance Officer</option>
                 <option value="patient">Patient Profile</option>
                 <option value="admin">Hospital Administrator</option>

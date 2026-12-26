@@ -16,11 +16,11 @@ const PharmacyView = {
   },
 
   canManageStock() {
-    return ['admin', 'staff'].includes(api.user?.role);
+    return ['admin', 'staff', 'pharmacist'].includes(api.user?.role);
   },
 
   canCreateBill() {
-    return ['admin', 'staff', 'accountant'].includes(api.user?.role);
+    return ['admin', 'staff', 'pharmacist', 'accountant'].includes(api.user?.role);
   },
 
   formatMoney(amount) {
@@ -66,6 +66,31 @@ const PharmacyView = {
     const totalBoxes = m.totalBoxes ?? this.medicinesList.reduce((acc, item) => acc + Math.floor(Number(item.stock_quantity || 0) / Math.max(1, Number(item.units_per_box || 1))), 0);
 
     return `
+      ${api.user?.role === 'pharmacist' ? `
+        <div class="content-card">
+          <div class="card-header">
+            <div>
+              <h2>💊 My Department Profile &amp; Work Details</h2>
+              <span style="font-size: 0.775rem; color: var(--slate-400);">Pharmacy &amp; Dispensary workspace</span>
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="PharmacyView.openCreateBillModal()">
+              🧾 New Medicine Bill
+            </button>
+          </div>
+          <div class="card-body">
+            <div class="patient-meta-grid">
+              <div><strong>Name:</strong><br>${this.escapeHtml(api.user?.name || '')}</div>
+              <div><strong>Department:</strong><br>Pharmacy &amp; Dispensary</div>
+              <div><strong>Role:</strong><br>Chief Pharmacist</div>
+              <div class="cell-wrap-break"><strong>Email:</strong><br>${this.escapeHtml(api.user?.email || '')}</div>
+              <div class="cell-wrap-break"><strong>Phone:</strong><br>${this.escapeHtml(api.user?.phone || 'N/A')}</div>
+              <div><strong>Stock Summary:</strong><br>${totalUnits.toLocaleString()} units • ${totalBoxes.toLocaleString()} boxes</div>
+              <div class="patient-meta-full"><strong>Work Responsibilities:</strong> Manage medicine &amp; box inventory, batch/rack locations, stock pricing, dispense doctor prescriptions, generate medicine bills, and print patient bill receipts.</div>
+            </div>
+          </div>
+        </div>
+      ` : ''}
+
       <div class="patients-page-header">
         <div>
           <h2 class="patients-page-title">Pharmacy Management &amp; Medicine Billing</h2>

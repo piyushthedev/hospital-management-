@@ -631,11 +631,22 @@ public class DatabaseInitializer {
         insert(SQL_INSERT_USER, "USR-LABSTAFF", "lab.tech@hospital.org", labHash, "Maya Lin, MLT (Lab Staff)", "lab_staff", "+1 (555) 100-0008", now, now);
     }
 
+    private void seedPharmacistAccount() {
+        Long count = jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE LOWER(email) = LOWER(?)", Long.class, "pharmacist@hospital.org");
+        if (count != null && count > 0) {
+            return;
+        }
+        String now = HelperUtil.nowUtc();
+        String pharmHash = ScryptUtil.hashPassword("Pharmacist123!");
+        insert(SQL_INSERT_USER, "USR-PHARMACIST", "pharmacist@hospital.org", pharmHash, "Michael Chang, PharmD (Pharmacist)", "pharmacist", "+1 (555) 100-0009", now, now);
+    }
+
     private void seedInitialData() {
         seedDefaultPaymentMethods();
         Long userCount = jdbc.queryForObject("SELECT COUNT(*) FROM users", Long.class);
         if (userCount != null && userCount > 0) {
             seedLabStaffAccount();
+            seedPharmacistAccount();
             return;
         }
 
@@ -657,6 +668,7 @@ public class DatabaseInitializer {
         insert(SQL_INSERT_USER, USR_ACCT, "accountant@hospital.org", acctHash, "Patricia Mills (Billing)", "accountant", "+1 (555) 100-0007", now, now);
         insert(SQL_INSERT_USER, USR_PAT1, "patient.doe@hospital.org", patHash, NAME_ELEANOR, "patient", "+1 (555) 200-0001", now, now);
         seedLabStaffAccount();
+        seedPharmacistAccount();
 
         insert(SQL_INSERT_DEPT, DEP_CARDIO, DEPT_CARDIO, "CARD", "Comprehensive heart and cardiovascular disease treatment and surgery", DOC_CHEN, NAME_DR_CHEN, "3rd Floor - Wing A", "Ext 301", 30, now);
         insert(SQL_INSERT_DEPT, DEP_NEURO, DEPT_NEURO, "NEUR", "Advanced brain, spine and central nervous system disorders care", DOC_MARCUS, NAME_DR_MARCUS, "4th Floor - Wing B", "Ext 401", 25, now);

@@ -6,6 +6,7 @@ const DEPARTMENT_ROLES = [
   { role: 'doctor', label: 'Doctor' },
   { role: 'staff', label: 'Staff / Nurse' },
   { role: 'lab_staff', label: 'Lab Staff' },
+  { role: 'pharmacist', label: 'Pharmacist' },
   { role: 'accountant', label: 'Accountant' }
 ];
 
@@ -79,7 +80,8 @@ const LoginView = {
   },
 
   routeAfterLogin() {
-    App.navigate(api.user?.role === 'lab_staff' ? 'lab' : 'dashboard');
+    const role = api.user?.role;
+    App.navigate(role === 'lab_staff' ? 'lab' : role === 'pharmacist' ? 'pharmacy' : 'dashboard');
   },
 
   // --- Main Two-Option Sign In (Patient = OTP default | Department = Password) ---

@@ -17,7 +17,8 @@ const DashboardView = {
       patient: { icon: '👤', label: 'PATIENT', title: 'Personal Patient Health Portal' },
       accountant: { icon: '💳', label: 'ACCOUNTANT', title: 'Accounts & Revenue Portal' },
       staff: { icon: '📋', label: 'STAFF', title: 'Clinical Staff & Triage Console' },
-      lab_staff: { icon: '🧪', label: 'LAB STAFF', title: 'Laboratory & Pathology Portal' }
+      lab_staff: { icon: '🧪', label: 'LAB STAFF', title: 'Laboratory & Pathology Portal' },
+      pharmacist: { icon: '💊', label: 'PHARMACIST', title: 'Pharmacy & Dispensary Portal' }
     };
     return map[role] || { icon: '👤', label: String(role || 'USER').toUpperCase(), title: 'Hospital Portal' };
   },

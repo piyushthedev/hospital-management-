@@ -80,6 +80,8 @@ const App = {
       this.navigate('login');
     } else if (api.user?.role === 'lab_staff') {
       this.navigate('lab');
+    } else if (api.user?.role === 'pharmacist') {
+      this.navigate('pharmacy');
     } else {
       this.navigate('dashboard');
     }
@@ -114,6 +116,9 @@ const App = {
     if (api.user?.role === 'lab_staff' && ['dashboard', 'doctors', 'admin', 'staff', 'departments', 'billing', 'pharmacy'].includes(viewName)) {
       viewName = 'lab';
     }
+    if (api.user?.role === 'pharmacist' && ['dashboard', 'doctors', 'appointments', 'admin', 'staff', 'departments', 'billing', 'lab'].includes(viewName)) {
+      viewName = 'pharmacy';
+    }
     if (api.user?.role === 'patient' && ['patients', 'admin', 'staff', 'departments'].includes(viewName)) {
       viewName = 'dashboard';
     }
@@ -122,7 +127,7 @@ const App = {
     }
 
     if (api.isAuthenticated() && viewName === 'login') {
-      viewName = 'dashboard';
+      viewName = api.user?.role === 'lab_staff' ? 'lab' : api.user?.role === 'pharmacist' ? 'pharmacy' : 'dashboard';
     }
 
     this.currentView = viewName;
@@ -184,6 +189,7 @@ const App = {
       // Hide Persona switcher for patients
       const isPatient = user.role === 'patient';
       const isLabStaff = user.role === 'lab_staff';
+      const isPharmacist = user.role === 'pharmacist';
       const isAccountant = user.role === 'accountant';
       const isAdmin = user.role === 'admin';
       const isDoctor = user.role === 'doctor';
@@ -212,7 +218,7 @@ const App = {
         admin: ['📊', 'Dashboard']
       };
       if (dashNav) {
-        dashNav.style.display = isLabStaff ? 'none' : 'flex';
+        dashNav.style.display = (isLabStaff || isPharmacist) ? 'none' : 'flex';
         const [icon, text] = navLabels[user.role] || ['📊', 'Dashboard'];
         const dashText = dashNav.querySelector('span:not(.icon)');
         if (dashText) dashText.textContent = text;
@@ -220,14 +226,14 @@ const App = {
         if (dashIcon) dashIcon.textContent = icon;
       }
       if (patientsNav) patientsNav.style.display = isPatient ? 'none' : 'flex';
-      if (doctorsNav) doctorsNav.style.display = (isAccountant || isLabStaff) ? 'none' : 'flex';
-      if (aptNav) aptNav.style.display = (isLabStaff || isAccountant) ? 'none' : 'flex';
-      if (labNav) labNav.style.display = isAccountant ? 'none' : 'flex';
+      if (doctorsNav) doctorsNav.style.display = (isAccountant || isLabStaff || isPharmacist) ? 'none' : 'flex';
+      if (aptNav) aptNav.style.display = (isLabStaff || isPharmacist || isAccountant) ? 'none' : 'flex';
+      if (labNav) labNav.style.display = (isAccountant || isPharmacist) ? 'none' : 'flex';
       if (pharmNav) pharmNav.style.display = (isLabStaff || isAccountant) ? 'none' : 'flex';
-      if (billNav) billNav.style.display = (isLabStaff || isDoctor) ? 'none' : 'flex';
+      if (billNav) billNav.style.display = (isLabStaff || isPharmacist || isDoctor) ? 'none' : 'flex';
       if (adminNav) adminNav.style.display = isAdmin ? 'flex' : 'none';
-      if (staffNav) staffNav.style.display = (!isPatient && !isLabStaff && !isAccountant && !isDoctor) ? 'flex' : 'none';
-      if (deptNav) deptNav.style.display = (!isPatient && !isLabStaff && !isAccountant) ? 'flex' : 'none';
+      if (staffNav) staffNav.style.display = (!isPatient && !isLabStaff && !isPharmacist && !isAccountant && !isDoctor) ? 'flex' : 'none';
+      if (deptNav) deptNav.style.display = (!isPatient && !isLabStaff && !isPharmacist && !isAccountant) ? 'flex' : 'none';
     }
 
     // Render View with spinner
@@ -257,6 +263,7 @@ const App = {
       'doctor.chen@hospital.org': 'Doctor123!',
       'staff.nurse@hospital.org': 'Staff123!',
       'lab.tech@hospital.org': 'LabStaff123!',
+      'pharmacist@hospital.org': 'Pharmacist123!',
       'accountant@hospital.org': 'Finance123!',
       'patient.doe@hospital.org': 'Patient123!'
     };
@@ -267,7 +274,11 @@ const App = {
     try {
       await api.auth.login(targetEmail, password);
       showToast(`Switched persona to ${api.user.name} (${api.user.role.toUpperCase()})`, 'success');
-      const nextView = api.user.role === 'lab_staff' ? 'lab' : (this.currentView === 'login' ? 'dashboard' : this.currentView);
+      const nextView = api.user.role === 'lab_staff'
+        ? 'lab'
+        : api.user.role === 'pharmacist'
+          ? 'pharmacy'
+          : (this.currentView === 'login' ? 'dashboard' : this.currentView);
       this.navigate(nextView);
     } catch (err) {
       showToast(`Failed to switch persona: ${err.message}`, 'error');
@@ -336,7 +347,7 @@ const App = {
 
   async openModal(modalName, params = {}) {
     if (modalName === 'bookAppointmentModal') {
-      if (['admin', 'lab_staff'].includes(api.user?.role)) {
+      if (['admin', 'lab_staff', 'pharmacist'].includes(api.user?.role)) {
         showToast('Appointment booking is handled by Patients, Doctors, and Nurses.', 'info');
         return;
       }
